@@ -3,13 +3,6 @@ import json
 import os
 import tempfile
 from PIL import Image
-from typing import TypedDict, List
-from langgraph.graph import StateGraph, START, END
-
-class AgentState(TypedDict):
-    file_path: str
-    filename: str
-    tags: List[str]
 
 def prepare_image_for_vlm(file_path: str, max_size: tuple = (1024, 1024)) -> str:
     try:
@@ -29,17 +22,17 @@ def prepare_image_for_vlm(file_path: str, max_size: tuple = (1024, 1024)) -> str
         print(f"[Warning] Failed to resize image: {e}")
         return file_path
 
-def analyze_image_node(state: AgentState):
-    print(f"[Node: Analyze] Analyzing {state['filename']}...")
+def analyze_image(file_path: str, filename: str) -> list:
+    print(f"[Agent] Analyzing {filename}...")
     
     prompt = f"""
     Analyze the image. Return the answer STRICTLY in JSON format.
-    Filename: {state['filename']}
+    Filename: {filename}
     Extract 3-5 key tags. ALL TAGS MUST BE IN ENGLISH.
-    Example: {{"filename": "{state['filename']}", "tags": ["owl", "nature", "bird"]}}
+    Example: {{"filename": "{filename}", "tags": ["owl", "nature", "bird"]}}
     """
     
-    temp_image_path = prepare_image_for_vlm(state['file_path'])
+    temp_image_path = prepare_image_for_vlm(file_path)
     
     try:
         response = ollama.chat(
@@ -54,23 +47,17 @@ def analyze_image_node(state: AgentState):
         )
         result_dict = json.loads(response['message']['content'])
         clean_tags = [tag.strip().lower() for tag in result_dict.get("tags", [])]
-        return {"tags": clean_tags}
+        return clean_tags
         
     except Exception as e:
-        print(f"Error in node for {state['filename']}: {e}")
-        return {"tags": ["error"]}
+        print(f"Error in agent for {filename}: {e}")
+        return ["error"]
         
     finally:
-        if temp_image_path != state['file_path'] and os.path.exists(temp_image_path):
+        if temp_image_path != file_path and os.path.exists(temp_image_path):
             os.remove(temp_image_path)
 
-workflow = StateGraph(AgentState)
-workflow.add_node("analyze", analyze_image_node)
-workflow.add_edge(START, "analyze")
-workflow.add_edge("analyze", END)
-image_agent_app = workflow.compile()
-
-def process_folder(folder_path: str):
+def process_folder(folder_path: str) -> str:
     final_result = {}
     valid_extensions = ('.jpg', '.jpeg', '.png', '.webp', '.bmp')
     
@@ -79,15 +66,8 @@ def process_folder(folder_path: str):
     for filename in files:
         if filename.lower().endswith(valid_extensions):
             full_path = os.path.join(folder_path, filename)
-            
-            initial_state = {
-                "file_path": full_path,
-                "filename": filename,
-                "tags": []
-            }
-            
-            final_state = image_agent_app.invoke(initial_state)
-            final_result[final_state['filename']] = final_state['tags']
+            tags = analyze_image(full_path, filename)
+            final_result[filename] = tags
             
     json_output = json.dumps(final_result, indent=4, ensure_ascii=False)
     
@@ -98,7 +78,7 @@ def process_folder(folder_path: str):
         try:
             os.remove(output_file)
         except PermissionError:
-            print(f"[Warning] Could not delete {output_file}. It might be open in another program.")
+            print(f"[Warning] Could not delete {output_file}.")
             
     with open(output_file, "w", encoding="utf-8") as f:
         f.write(json_output)
@@ -113,7 +93,7 @@ if __name__ == "__main__":
         os.makedirs(test_folder)
         print(f"Created folder {test_folder}. Put images there!")
     
-    print("Starting folder processing via LangGraph...")
+    print("Starting folder processing...")
     final_json = process_folder(test_folder)
     
     print("\n--- FINAL JSON FOR ORCHESTRATOR ---")
