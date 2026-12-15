@@ -1,51 +1,51 @@
 {
     "asimov_robot.txt": [
-        "science fiction",
-        "robots",
-        "laws"
+        "article",
+        "science-fiction",
+        "robotics"
     ],
     "burmalda.csv": [
+        "team",
         "gaming",
-        "esports",
-        "team"
+        "sports"
     ],
     "meeting_notes.md": [
+        "notes",
         "meeting",
-        "agenda",
         "action_items"
     ],
     "shakespeare_hamlet.txt": [
         "literature",
-        "play",
-        "philosophy"
+        "speech",
+        "theater"
     ],
     "text copy 10.txt": [
         "biography",
         "soviet history",
-        "political figure"
+        "politics"
     ],
     "text copy 11.txt": [
         "biography",
         "soviet history",
-        "political figure"
+        "political leader"
     ],
     "text copy 12.txt": [
-        "queue",
-        "waiting",
-        "computing"
+        "definition",
+        "computing",
+        "queue"
     ],
     "text copy 13.txt": [
         "definition",
-        "dictionary",
-        "language"
+        "language",
+        "dictionary"
     ],
     "text copy 14.txt": [
-        "politics",
+        "article",
         "diplomacy",
         "conflict"
     ],
     "text copy 15.txt": [
-        "diplomacy",
+        "article",
         "international relations",
         "trade agreements"
     ],
@@ -66,112 +66,112 @@
     ],
     "text copy 19.txt": [
         "algorithm",
-        "minimization",
-        "function"
+        "mathematics",
+        "search"
     ],
     "text copy 2.txt": [
-        "windows",
-        "technical",
-        "troubleshooting"
+        "troubleshooting",
+        "computer",
+        "windows"
     ],
     "text copy 20.txt": [
-        "network",
-        "traffic",
-        "routing"
+        "technical",
+        "networking",
+        "configuration"
     ],
     "text copy 21.txt": [
-        "network",
-        "security",
-        "programming"
+        "development",
+        "networking",
+        "security"
     ],
     "text copy 22.txt": [
-        "strategy",
-        "automation",
+        "batch files",
+        "system configuration",
         "testing"
     ],
     "text copy 23.txt": [
-        "security",
-        "network",
-        "instructions"
+        "instructions",
+        "network security",
+        "software installation"
     ],
     "text copy 24.txt": [
-        "literature",
         "description",
-        "setting"
+        "landscape",
+        "fiction"
     ],
     "text copy 25.txt": [
+        "story",
         "fiction",
-        "rural setting",
-        "love story"
+        "village"
     ],
     "text copy 26.txt": [
         "novel",
-        "literature",
-        "social commentary"
+        "social",
+        "dinner party"
     ],
     "text copy 27.txt": [
         "novel",
-        "literature",
-        "fiction"
+        "character description",
+        "setting"
     ],
     "text copy 28.txt": [
-        "city geography",
+        "geography",
         "waterways",
-        "urban infrastructure"
+        "санкт-петербург"
     ],
     "text copy 29.txt": [
         "population",
         "city",
-        "tourism"
+        "cultural center"
     ],
     "text copy 3.txt": [
-        "islam",
         "history",
-        "russia"
+        "islam",
+        "architecture"
     ],
     "text copy 30.txt": [
-        "computer",
-        "diagnosis",
-        "technical"
+        "article",
+        "tutorial",
+        "diagnostic"
     ],
     "text copy 4.txt": [
-        "islam",
         "history",
+        "islam",
         "dagestan"
     ],
     "text copy 5.txt": [
+        "article",
         "history",
-        "islam",
-        "russia"
+        "religion"
     ],
     "text copy 6.txt": [
         "history",
         "religion",
-        "politics"
+        "military"
     ],
     "text copy 7.txt": [
-        "programming",
-        "memory",
-        "text processing"
+        "algorithm",
+        "memory management",
+        "programming"
     ],
     "text copy 8.txt": [
-        "memory",
-        "leaks",
+        "memory leaks",
+        "error handling",
         "programming"
     ],
     "text copy 9.txt": [
-        "memory management",
+        "notes",
         "programming",
-        "system programming"
+        "memory management"
     ],
     "text copy.txt": [
-        "city",
+        "article",
         "history",
-        "administration"
+        "city"
     ],
     "text.txt": [
         "travel",
-        "vacation",
-        "sightseeing"
+        "city",
+        "saint_petersburg"
     ]
 }

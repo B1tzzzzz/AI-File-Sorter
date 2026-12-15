@@ -1,3 +1,5 @@
+import os                      
+from pathlib import Path
 import re
 import json
 import time
@@ -5,6 +7,9 @@ from pathlib import Path
 from collections import Counter, defaultdict
 from ollama import Client
 
+# The module's own directory — all working files (prompts, tegs.json,
+# new_paths.json) ALWAYS live here, independent of the target folder.
+PROMPTS_DIR = Path(__file__).resolve().parent  # <- NEW
 BATCH_SIZE = 15
 TREE_FILE_BATCH = 8
 MAX_FIX_ROUNDS = 2
@@ -796,15 +801,43 @@ def _retry_unresolved(client, model, base_prompt, all_paths_map, tegs):
 # ════════════════════════════════════════════════════════════════
 #  Оркестратор
 # ════════════════════════════════════════════════════════════════
-def Teg_analyse(programm_path):
-    base = Path(programm_path)
-    sorter_prompt = (base / "teg_analyse_prompt.txt").read_text(encoding="utf-8")
+def Teg_analyse(directory: str) -> list[str]:
+    """
+    Analyse files located in `directory` and return their intended
+    relative paths (e.g. ["Animals/Birds/owl.jpg", ...]).
+
+    Working files are ALWAYS read from / written to PROMPTS_DIR
+    (the module's own directory):
+        teg_analyse_prompt.txt
+        validate_paths_prompt.txt
+        validate_tree_structure_prompt.txt
+        validate_tree_files_prompt.txt
+        tegs.json           ← written by the orchestrator beforehand
+        new_paths.json      ← written here for debugging
+
+    `directory` is the folder that contains the actual files being sorted.
+    It is used ONLY to validate that filenames in tegs.json exist; this
+    function never creates, moves, or deletes anything in `directory`.
+    """
+    base = PROMPTS_DIR                                # ← module dir, not directory
+
+    sorter_prompt    = (base / "teg_analyse_prompt.txt").read_text(encoding="utf-8")
     validator_prompt = (base / "validate_paths_prompt.txt").read_text(encoding="utf-8")
     structure_prompt = (base / "validate_tree_structure_prompt.txt").read_text(encoding="utf-8")
-    files_prompt = (base / "validate_tree_files_prompt.txt").read_text(encoding="utf-8")
+    files_prompt     = (base / "validate_tree_files_prompt.txt").read_text(encoding="utf-8")
 
     with open(base / "tegs.json", "r", encoding="utf-8") as f:
         tegs = json.load(f)
+
+    # Validate against the actual target folder contents (if given)
+    if directory and os.path.isdir(directory):
+        existing = set(os.listdir(directory))
+        missing = [f for f in tegs if f not in existing]
+        if missing:
+            print(f"[warn] {len(missing)} file(s) from tegs.json not found in "
+                  f"{directory}: {missing[:5]}{'…' if len(missing) > 5 else ''}")
+            tegs = {f: t for f, t in tegs.items() if f in existing}
+
     if not tegs:
         _safe_dump(base / "new_paths.json", [])
         print("[]")
@@ -814,6 +847,8 @@ def Teg_analyse(programm_path):
     items = list(tegs.items())
     batches = [items[i:i + BATCH_SIZE] for i in range(0, len(items), BATCH_SIZE)]
     print(f"Всего файлов: {len(items)}, батчей: {len(batches)}")
+    print(f"Prompts dir : {base}")
+    print(f"Target dir  : {directory}")
 
     all_paths_map = {}
     start_total = time.time()
@@ -883,6 +918,9 @@ def Teg_analyse(programm_path):
 
 
 if __name__ == "__main__":
-    Teg_analyse(
-        r"C:\Users\MSI\Documents\GitHub\AI-File-Sorter\src\agent\directory_agent"
-    )
+    import sys
+    if len(sys.argv) < 2:
+        print("Usage: python Teg_analyser.py <target_directory>")
+        print(f"       (expects tegs.json + prompt .txt files in: {PROMPTS_DIR})")
+        sys.exit(1)
+    Teg_analyse(sys.argv[1])

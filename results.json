@@ -2,8 +2,8 @@
     "image-18-3848852218.png": [
         "php",
         "wordpress",
-        "navigation",
-        "menu"
+        "menu",
+        "navigation"
     ],
     "OIP-1131641378.jpg": [
         "classic car",
@@ -83,9 +83,9 @@
         "water"
     ],
     "OIP-3025030654.jpg": [
-        "moonlight",
+        "moon",
         "forest",
-        "serenity"
+        "night"
     ],
     "OIP-31123916.jpg": [
         "concrete",
@@ -94,14 +94,15 @@
         "construction"
     ],
     "OIP-3333718104.jpg": [
-        "document",
-        "text",
-        "layout"
+        "text editor",
+        "ruler",
+        "document"
     ],
     "OIP-3430160128.jpg": [
         "lion",
         "wildlife",
-        "nature"
+        "nature",
+        "animal"
     ],
     "OIP-3456491269 (1).jpg": [
         "hamburger",
@@ -118,7 +119,6 @@
     "OIP-3461913213.jpg": [
         "black",
         "background",
-        "text",
         "dark"
     ],
     "OIP-3544711660.jpg": [
@@ -140,7 +140,8 @@
     "OIP-3630885992.jpg": [
         "fast food",
         "desserts",
-        "snacks"
+        "snacks",
+        "junk food"
     ],
     "OIP-3783182456.jpg": [
         "blueberries",
@@ -156,7 +157,6 @@
     "OIP-4103340342.jpg": [
         "heart-shaped bowls",
         "healthy foods",
-        "dietary diversity",
         "nutrition"
     ],
     "OIP.webp": [
@@ -188,11 +188,5 @@
         "wolves",
         "snow",
         "wildlife"
-    ],
-    "vecteezy_adorable-baby-cat-with-striking-blue-eyes-sitting-on-a-soft_57172736.png": [
-        "kitten",
-        "blue eyes",
-        "adorable",
-        "striped fur"
     ]
 }

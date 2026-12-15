@@ -1,0 +1,340 @@
+{
+  "1 copy.c": [
+    "c",
+    "array algorithm",
+    "sorting algorithm",
+    "memory management",
+    "inputoutput operations"
+  ],
+  "1.c": [
+    "c",
+    "sortingalgorithm",
+    "arrayalgorithm",
+    "quickselect",
+    "memoryallocation",
+    "inputvalidation"
+  ],
+  "1.cpp": [
+    "c++",
+    "dfs",
+    "graph theory",
+    "bfs",
+    "cycle detection",
+    "graph algorithm",
+    "sport programming"
+  ],
+  "1.py": [
+    "python",
+    "subprocess",
+    "random",
+    "file io",
+    "testing",
+    "comparison",
+    "sport programming"
+  ],
+  "10.py": [
+    "python",
+    "pandas",
+    "numpy",
+    "datacleaning",
+    "datavisualization",
+    "correlation",
+    "heatmap",
+    "dataanalysis",
+    "machinelearning",
+    "datapreprocessing"
+  ],
+  "11.py": [
+    "python",
+    "linear regression",
+    "array algorithm",
+    "data analysis",
+    "machine learning",
+    "plotting",
+    "data structures",
+    "math",
+    "statistics"
+  ],
+  "12.c": [
+    "c",
+    "string algorithm",
+    "hash function",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "sport programming"
+  ],
+  "13.c": [
+    "c",
+    "binaryexponentiation",
+    "math",
+    "inputoutput",
+    "recursion",
+    "algorithms"
+  ],
+  "13.py": [
+    "python",
+    "randomization",
+    "array algorithm",
+    "binary search",
+    "dynamic programming",
+    "finance",
+    "probability theory",
+    "simulation"
+  ],
+  "14.c": [
+    "c",
+    "avl tree",
+    "tree algorithm",
+    "data structures",
+    "binary search",
+    "sorting algorithm"
+  ],
+  "1_2_10.c": [
+    "c",
+    "input processing",
+    "array algorithm",
+    "math",
+    "counting"
+  ],
+  "1_2_16.c": [
+    "c",
+    "number theory",
+    "array algorithm",
+    "inputoutput",
+    "math",
+    "sport programming"
+  ],
+  "1_2_23.c": [
+    "c",
+    "number theory",
+    "math",
+    "array algorithm"
+  ],
+  "1_2_24.c": [
+    "c",
+    "array algorithm",
+    "inputoutput operations",
+    "data structures",
+    "math",
+    "sport programming"
+  ],
+  "1_2_25.c": [
+    "c",
+    "array algorithm",
+    "sorting algorithm",
+    "input processing",
+    "data structures",
+    "math"
+  ],
+  "1_2_26.c": [
+    "c",
+    "array algorithm",
+    "sorting algorithm",
+    "math",
+    "inputoutput operations"
+  ],
+  "1_2_27.c": [
+    "c",
+    "sorting algorithm",
+    "array algorithm",
+    "data structures",
+    "math",
+    "sport programming"
+  ],
+  "1_2_35.c": [
+    "c",
+    "arithmetic progression",
+    "math",
+    "input validation",
+    "floating point comparison",
+    "array algorithm"
+  ],
+  "1_2_4.c": [
+    "c",
+    "input handling",
+    "array algorithm",
+    "mathematical operation",
+    "data structures",
+    "average calculation"
+  ],
+  "1_2_5.c": [
+    "c",
+    "math",
+    "statistics",
+    "array algorithm"
+  ],
+  "2 copy.c": [
+    "c",
+    "array algorithm",
+    "sorting algorithm",
+    "cyclic shift",
+    "memory management",
+    "input validation"
+  ],
+  "2.c": [
+    "c",
+    "merge sort",
+    "sorting algorithm",
+    "array algorithm",
+    "data structures",
+    "counting inversions"
+  ],
+  "2.py": [
+    "python",
+    "subprocess",
+    "random",
+    "numba",
+    "testing",
+    "array algorithm",
+    "data structures",
+    "sport programming"
+  ],
+  "3.c": [
+    "c",
+    "array algorithm",
+    "sorting algorithm",
+    "data structures",
+    "sport programming"
+  ],
+  "3.py": [
+    "python",
+    "file io",
+    "random",
+    "array algorithm",
+    "graph theory",
+    "testing",
+    "subprocess"
+  ],
+  "4.c": [
+    "c",
+    "sortingalgorithm",
+    "arrayalgorithm",
+    "memorymanagement",
+    "pointerarithmetic",
+    "sportprogramming"
+  ],
+  "4.cpp": [
+    "c++",
+    "dynamic programming",
+    "bit manipulation",
+    "bitmask dp",
+    "array algorithm",
+    "math",
+    "combinatorics"
+  ],
+  "5.c": [
+    "c",
+    "sorting algorithm",
+    "array algorithm",
+    "quick sort",
+    "memory management",
+    "input validation",
+    "integer operations"
+  ],
+  "6.c": [
+    "c",
+    "quadratic algorithm",
+    "math",
+    "floating point operations",
+    "number theory",
+    "equation solving"
+  ],
+  "7.py": [
+    "python",
+    "langchain",
+    "chatbot",
+    "state machine",
+    "graph theory",
+    "natural language processing",
+    "string processing"
+  ],
+  "8.c": [
+    "c",
+    "sorting algorithm",
+    "array algorithm",
+    "merge sort",
+    "dynamic memory allocation",
+    "input validation",
+    "sport programming"
+  ],
+  "9.c": [
+    "c",
+    "sorting algorithm",
+    "array algorithm",
+    "merge sort",
+    "memory management",
+    "input validation",
+    "integer operations"
+  ],
+  "example.cpp": [
+    "c++",
+    "dsu",
+    "union-find",
+    "graph theory",
+    "inputoutput",
+    "data structures"
+  ],
+  "test.cpp": [
+    "c++",
+    "orderedset",
+    "segmenttree",
+    "set",
+    "datastructures",
+    "algorithm",
+    "math",
+    "numbertheory",
+    "arrayalgorithm"
+  ],
+  "test.py": [
+    "python",
+    "randomization",
+    "array algorithm",
+    "binary search",
+    "math",
+    "simulation",
+    "sport programming"
+  ],
+  "test1.cpp": [
+    "c++",
+    "dynamic programming",
+    "array algorithm",
+    "number theory",
+    "combinatorics",
+    "sport programming"
+  ],
+  "test2.cpp": [
+    "c++",
+    "math",
+    "number theory",
+    "dynamic programming",
+    "array algorithm"
+  ],
+  "test2.py": [
+    "python",
+    "arrayalgorithm",
+    "binarysearch",
+    "datastructures",
+    "math",
+    "randomnumbers",
+    "simulation",
+    "sportprogramming"
+  ],
+  "test3.cpp": [
+    "c++",
+    "graph theory",
+    "dynamic programming",
+    "number theory",
+    "array algorithm",
+    "data structures"
+  ],
+  "test4.cpp": [
+    "c++",
+    "graph theory",
+    "depth-first search",
+    "unordered set",
+    "segment tree",
+    "array algorithm",
+    "data structures"
+  ]
+}

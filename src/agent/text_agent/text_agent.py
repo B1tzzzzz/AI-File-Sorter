@@ -35,7 +35,7 @@ def analyze_text_node(state: AgentState):
     
     try:
         response = ollama.chat(
-            model='qwen2.5vl:7b',
+            model='qwen2.5:7b',
             messages=[{
                 'role': 'user',
                 'content': prompt
