@@ -5,18 +5,8 @@ import tempfile
 from pathlib import Path
 from PIL import Image
 
-# ─────────────────────────────────────────────────────────────
-#  Agent-owned files (results scratch) live HERE — the module's
-#  own directory.  The target folder the user is sorting is never
-#  touched by this module except for reading the files it is given.
-# ─────────────────────────────────────────────────────────────
 IMAGE_AGENT_DIR = Path(__file__).resolve().parent
 RESULTS_FILE_NAME = "results.json"
-
-# NOTE: extension filtering is NOT done here.
-# The orchestrator (graph.py: AGENT_EXTENSIONS["image_agent"]) decides
-# which files reach `image_agent()`.  This module only analyzes what it
-# is given.
 
 
 def prepare_image_for_vlm(file_path: str, max_size: tuple = (1024, 1024)) -> str:
@@ -42,10 +32,32 @@ def analyze_image(file_path: str, filename: str) -> list:
     print(f"[Agent] Analyzing {filename}...")
 
     prompt = f"""
-    Analyze the image. Return the answer STRICTLY in JSON format.
+    Analyze the image and return the answer STRICTLY in JSON format.
+
     Filename: {filename}
-    Extract 3-5 key tags. ALL TAGS MUST BE IN ENGLISH.
-    Example: {{"filename": "{filename}", "tags": ["owl", "nature", "bird"]}}
+
+    Extract 5-8 key tags that describe the image as concretely as possible.
+    Prioritize SPECIFIC terms over generic ones:
+      - subject(s): exact species ("snowy owl", "white tiger"), object ("classic car", "hamburger"),
+        person/character if obvious
+      - setting / environment ("forest", "urban setting", "night sky", "mountain lake")
+      - colors and materials ("yellow", "concrete", "armor")
+      - action / pose ("perched", "flying", "mixing")
+      - style / domain ("wildlife", "landscape", "geology", "cartoon")
+
+    Good examples:
+      ["snowy owl", "perched", "forest", "winter", "wildlife"]
+      ["classic car", "yellow", "front view", "urban setting", "vehicle"]
+      ["hamburger", "fast food", "cheeseburger", "bun", "close-up"]
+      ["night sky", "moon", "lake", "reflection", "landscape"]
+
+    Bad examples (avoid vague tags):
+      ["image"], ["photo"], ["picture"], ["animal"], ["object"]
+
+    ALL TAGS MUST BE IN ENGLISH, lowercase, 1-4 words each.
+    If the image is ambiguous, still output at least 3 concrete tags from the strongest signals.
+
+    Example output: {{"filename": "{filename}", "tags": ["owl", "bird", "forest", "perched", "wildlife"]}}
     """
 
     temp_image_path = prepare_image_for_vlm(file_path)
@@ -74,9 +86,6 @@ def analyze_image(file_path: str, filename: str) -> list:
             os.remove(temp_image_path)
 
 
-# ─────────────────────────────────────────────────────────────
-#  Results persistence (module dir, not CWD, not target folder)
-# ─────────────────────────────────────────────────────────────
 def load_results() -> dict:
     path = IMAGE_AGENT_DIR / RESULTS_FILE_NAME
     if path.exists():
@@ -97,33 +106,7 @@ def save_results(data: dict) -> None:
         print(f"  [warn] failed to save results: {e}")
 
 
-# ─────────────────────────────────────────────────────────────
-#  Public API — the orchestrator calls this
-# ─────────────────────────────────────────────────────────────
 def image_agent(files: list[str]) -> dict[str, list[str]]:
-    """
-    Analyze the given image files and return their tags.
-
-    Parameters
-    ----------
-    files : list[str]
-        Paths (absolute or relative) to image files.  Extension
-        filtering is the caller's responsibility — the orchestrator
-        uses ``graph.AGENT_EXTENSIONS["image_agent"]`` to build this
-        list.
-
-    Returns
-    -------
-    dict[str, list[str]]
-        ``{basename: [tag1, tag2, ...]}`` for every file that was
-        successfully analyzed.  Unreadable / VLM-error files are
-        silently skipped.
-
-    Side effects
-    ------------
-    Writes ``results.json`` into ``IMAGE_AGENT_DIR`` (the module's own
-    directory).  Never touches the target folder.
-    """
     if not files:
         return {}
 
@@ -134,28 +117,20 @@ def image_agent(files: list[str]) -> dict[str, list[str]]:
         filename = os.path.basename(file_path)
         tags = analyze_image(file_path, filename)
 
-        # VLM error or empty result → skip; the orchestrator's node will
-        # fill in a ["image"] fallback tag for missing files.
         if not tags or (len(tags) == 1 and tags[0] == "error"):
             continue
 
         output[filename] = tags
         results[filename] = tags
-        save_results(results)          # incremental save, crash-safe
+        save_results(results)
 
     return output
 
 
-# ─────────────────────────────────────────────────────────────
-#  CLI entry point — scans a folder and analyzes every file whose
-#  extension is in the list below.  For the orchestrator use-case
-#  the scan is done by graph.py, not here.
-# ─────────────────────────────────────────────────────────────
 if __name__ == "__main__":
     import sys
 
     if len(sys.argv) < 2:
-        # Fallback: use ./test_images next to this module
         folder = IMAGE_AGENT_DIR / "test_images"
         folder.mkdir(exist_ok=True)
         print(f"No folder given, using {folder}")
@@ -166,7 +141,7 @@ if __name__ == "__main__":
             sys.exit(1)
 
     exts = ('.jpg', '.jpeg', '.png', '.webp', '.bmp',
-            '.raw', '.tiff', '.gif')       # standalone CLI list
+            '.raw', '.tiff', '.gif')
     files = [
         os.path.join(folder, f)
         for f in os.listdir(folder)

@@ -1,4 +1,4 @@
-import os                      
+import os
 from pathlib import Path
 import re
 import json
@@ -7,9 +7,7 @@ from pathlib import Path
 from collections import Counter, defaultdict
 from ollama import Client
 
-# The module's own directory — all working files (prompts, tegs.json,
-# new_paths.json) ALWAYS live here, independent of the target folder.
-PROMPTS_DIR = Path(__file__).resolve().parent  # <- NEW
+PROMPTS_DIR = Path(__file__).resolve().parent
 BATCH_SIZE = 15
 TREE_FILE_BATCH = 8
 MAX_FIX_ROUNDS = 2
@@ -58,8 +56,6 @@ BAD_ROOTS = {
     "characters": "Art/Cartoons",
 }
 
-# Минимальная сеть синонимов — только для защиты от грубых ошибок перетаскивания.
-# Если файл с тегом "owl" перетаскивают в "Animals/Birds", проверка должна пройти.
 SYNONYMS = {
     "bird": {"owl", "eagle", "parrot", "sparrow", "duck", "swan", "penguin", "hawk", "falcon"},
     "cat": {"kitten", "feline"},
@@ -121,7 +117,6 @@ def _expand_tags(tags_lower):
 
 
 def _path_matches_tags(fname, target_folder, tegs):
-    """Для не-кода: хотя бы одно слово из пути должно быть в тегах."""
     if _is_code_file(fname):
         return True
     tags = tegs.get(fname, [])
@@ -140,7 +135,6 @@ def _path_matches_tags(fname, target_folder, tegs):
 
 
 def _dest_matches_top(fname, dest_folder):
-    """Базовая проверка top-level: whitelist, код→Programming, не-код∉Programming."""
     if not dest_folder:
         return False
     top = dest_folder.split("/")[0]
@@ -190,6 +184,9 @@ def validate_paths(paths, expected_files, tegs=None):
             return False, f"No folder: {p!r}"
         if len(parts) > MAX_PARTS:
             return False, f"Too deep: {p!r}"
+        # ── НОВОЕ: верхний сегмент обязан быть в whitelist ──
+        if parts[0] not in WHITELIST_ROOTS:
+            return False, f"Bad root: {parts[0]!r} not in whitelist"
         for folder in parts[:-1]:
             if " " in folder:
                 return False, f"Space in folder: {folder!r}"
@@ -280,6 +277,53 @@ def _refine_programming_paths(all_paths_map, silent=False):
     if not silent:
         print(f"  [refine] переложено: {moved}")
     return moved
+
+
+# ════════════════════════════════════════════════════════════════
+#  Inline-overlay промптов: folder_context + user_preferences + теги
+# ════════════════════════════════════════════════════════════════
+def _build_prompt_overlay(user_preferences: str, folder_context: str) -> str:
+    blocks: list[str] = []
+
+    if folder_context:
+        blocks.append(
+            "\n\n━━━ КОНТЕКСТ ЦЕЛЕВОЙ ПАПКИ ━━━\n"
+            f"Файлы лежат в директории с именем: {folder_context!r}.\n"
+            f"СТРОГО ЗАПРЕЩЕНО использовать {folder_context!r} "
+            "(в любом регистре) как сегмент пути — иначе получится "
+            f"{folder_context}/{folder_context}/... и структура задублируется.\n"
+            "Первый сегмент пути ОБЯЗАН быть из whitelist: "
+            "Animals, Art, Business, Construction, Culture, Documents, Education, "
+            "Entertainment, Food, Games, Geography, Health, History, Language, "
+            "Literature, Media, Nature, People, Politics, Science, Technology, "
+            "Travel, Urban, Vehicles, Work, Other, Unsorted.\n"
+        )
+
+    if user_preferences and user_preferences.strip():
+        blocks.append(
+            "\n\n━━━ ПРЕДПОЧТЕНИЯ ПОЛЬЗОВАТЕЛЯ — АБСОЛЮТНЫЙ ПРИОРИТЕТ ━━━\n"
+            f"{user_preferences.strip()}\n"
+            "Эти предпочтения ИМЕЮТ ПРИОРИТЕТ над общими правилами ниже. "
+            "Игнорируй их ТОЛЬКО если они противоречат whitelist верхних категорий "
+            "или формату (PascalCase, без пробелов, ≤5 уровней). "
+            "Во всех остальных случаях — выполняй их буквально: "
+            "если пользователь просит изменить категорию, правило, структуру или названия папок — сделай так, как он просит.\n"
+        )
+
+    blocks.append(
+        "\n\n━━━ ТЕГИ — ИСТОЧНИК ПРАВДЫ ━━━\n"
+        "Теги файла — главный и единственный ориентир для категории. "
+        "Не ориентируйся на имя файла, не копируй массовую категорию батча, "
+        "не сваливай файлы в общие папки. "
+        "Если теги файла говорят 'landscape' — путь обязан содержать Landscape; "
+        "если 'owl' — Birds (или Wildlife); если 'sorting algorithm' — Algorithms/Sorting; "
+        "если 'hamburger' — Food/FastFood. "
+        "Конкретные теги (название алгоритма, вид животного, жанр, блюдо) "
+        "важнее общих слов вроде 'article', 'text', 'image', 'document'. "
+        "Теги одного файла сильнее, чем теги соседей по батчу.\n"
+    )
+
+    return "".join(blocks)
 
 
 # ════════════════════════════════════════════════════════════════
@@ -557,8 +601,11 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
         if not folder or " " in folder:
             return False
         parts = [p for p in folder.split("/") if p]
-        return 0 < len(parts) < MAX_PARTS and all(
-            re.fullmatch(r"[A-Za-z0-9_]+", p) for p in parts)
+        if not (0 < len(parts) < MAX_PARTS):
+            return False
+        if parts[0] not in WHITELIST_ROOTS:
+            return False
+        return all(re.fullmatch(r"[A-Za-z0-9_]+", p) for p in parts)
 
     def _same_top(a, b):
         return bool(a and b and a.split("/")[0] == b.split("/")[0])
@@ -575,7 +622,6 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
     for iss in issues:
         t = iss.get("type")
 
-        # ── merge / rename_folder ──
         if t in ("merge", "rename_folder"):
             src = (iss.get("from") or "").strip("/")
             dst = _sanitize_suggest(iss.get("to") or "").strip("/")
@@ -594,7 +640,6 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
             else:
                 skipped.append({"issue": iss, "why": "нет файлов"})
 
-        # ── too_specific ──
         elif t == "too_specific":
             target = _sanitize_suggest(iss.get("suggest") or "").strip("/")
             files = iss.get("files") or []
@@ -608,7 +653,6 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
                     skipped.append({"issue": iss, "why": f"bad top {fname}"})
                     continue
                 current = fixed[fname]
-                # Поднятие из узкой папки в родителя — разрешаем без тегов
                 is_promotion = current.startswith(target + "/")
                 if not is_promotion and not _path_matches_tags(fname, target, tegs):
                     skipped.append({"issue": iss, "why": f"no tag match {fname}"})
@@ -620,7 +664,6 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
                 applied.append(f"move {current} → {new_path}")
                 fixed[fname] = new_path
 
-        # ── misplaced_file ──
         elif t == "misplaced_file":
             fname = iss.get("file")
             target = _sanitize_suggest(iss.get("suggest") or "").strip("/")
@@ -630,7 +673,6 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
             if not _dest_matches_top(fname, target):
                 skipped.append({"issue": iss, "why": "bad top"})
                 continue
-            # Проверка тегов для не-кода
             if not _is_code_file(fname) and not _path_matches_tags(fname, target, tegs):
                 skipped.append({"issue": iss, "why": "no tag match"})
                 continue
@@ -642,7 +684,6 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
                 applied.append(f"move {fixed[fname]} → {new_path}")
                 fixed[fname] = new_path
 
-        # ── inconsistent ──
         elif t == "inconsistent":
             target = _sanitize_suggest(iss.get("suggest") or "").strip("/")
             folders = iss.get("folders") or []
@@ -650,14 +691,12 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
                 skipped.append({"issue": iss, "why": "bad target"})
                 continue
             target_top = target.split("/")[0]
-            # Все src должны быть в одном top с target
             if not all(f.strip("/").split("/")[0] == target_top
                        for f in folders if f.strip("/")):
                 skipped.append({"issue": iss, "why": "cross top-level"})
                 continue
             affected = [f for f, p in fixed.items()
                         if any(p.startswith(fd.strip("/") + "/") for fd in folders)]
-            # Проверка тегов
             if not all(_path_matches_tags(f, target, tegs) for f in affected):
                 skipped.append({"issue": iss, "why": "no tag match"})
                 continue
@@ -801,35 +840,41 @@ def _retry_unresolved(client, model, base_prompt, all_paths_map, tegs):
 # ════════════════════════════════════════════════════════════════
 #  Оркестратор
 # ════════════════════════════════════════════════════════════════
-def Teg_analyse(directory: str) -> list[str]:
+def Teg_analyse(directory: str,
+                user_preferences: str = "",
+                folder_context: str = "") -> list[str]:
     """
-    Analyse files located in `directory` and return their intended
-    relative paths (e.g. ["Animals/Birds/owl.jpg", ...]).
-
-    Working files are ALWAYS read from / written to PROMPTS_DIR
-    (the module's own directory):
-        teg_analyse_prompt.txt
-        validate_paths_prompt.txt
-        validate_tree_structure_prompt.txt
-        validate_tree_files_prompt.txt
-        tegs.json           ← written by the orchestrator beforehand
-        new_paths.json      ← written here for debugging
-
-    `directory` is the folder that contains the actual files being sorted.
-    It is used ONLY to validate that filenames in tegs.json exist; this
-    function never creates, moves, or deletes anything in `directory`.
+    directory          — целевая папка (используется только для валидации имён).
+    user_preferences   — пожелания пользователя (усиленно влияют на все промпты).
+    folder_context     — имя целевой папки (basename). Используется, чтобы
+                         запретить дублирование (cpp/cpp/...). Если пусто —
+                         вычисляется из directory.
     """
-    base = PROMPTS_DIR                                # ← module dir, not directory
+    base = PROMPTS_DIR
+
+    if not folder_context and directory:
+        folder_context = os.path.basename(os.path.normpath(os.path.abspath(directory)))
 
     sorter_prompt    = (base / "teg_analyse_prompt.txt").read_text(encoding="utf-8")
     validator_prompt = (base / "validate_paths_prompt.txt").read_text(encoding="utf-8")
     structure_prompt = (base / "validate_tree_structure_prompt.txt").read_text(encoding="utf-8")
     files_prompt     = (base / "validate_tree_files_prompt.txt").read_text(encoding="utf-8")
 
+    overlay = _build_prompt_overlay(user_preferences, folder_context)
+    if overlay:
+        sorter_prompt += overlay
+        validator_prompt += overlay
+        structure_prompt += overlay
+        files_prompt += overlay
+        if folder_context:
+            print(f"[prefs] folder_context={folder_context!r}", flush=True)
+        if user_preferences and user_preferences.strip():
+            print(f"[prefs] user_preferences={user_preferences.strip()[:120]!r}",
+                  flush=True)
+
     with open(base / "tegs.json", "r", encoding="utf-8") as f:
         tegs = json.load(f)
 
-    # Validate against the actual target folder contents (if given)
     if directory and os.path.isdir(directory):
         existing = set(os.listdir(directory))
         missing = [f for f in tegs if f not in existing]
@@ -849,6 +894,7 @@ def Teg_analyse(directory: str) -> list[str]:
     print(f"Всего файлов: {len(items)}, батчей: {len(batches)}")
     print(f"Prompts dir : {base}")
     print(f"Target dir  : {directory}")
+    print(f"Folder ctx  : {folder_context!r}")
 
     all_paths_map = {}
     start_total = time.time()

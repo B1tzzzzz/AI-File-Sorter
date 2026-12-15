@@ -1,9 +1,11 @@
 # src/agent/graph.py
 
-import json
 import os
+import json
 import re
+import time
 import shutil
+import hashlib
 from typing import Annotated, Optional, TypedDict
 
 from dotenv import load_dotenv
@@ -14,45 +16,69 @@ from langgraph.graph.message import add_messages
 
 load_dotenv()
 
+
 # ============================================================================
-#  ⚠️  SECTION 1 — YOUR AGENT IMPORTS  ⚠️
-#  ────────────────────────────────────────────────────────────────────────
-#  Assumes the folder layout from your examples:
-#
-#     src/agent/
-#     ├── graph.py              ← this file
-#     ├── text_agent.py
-#     ├── code_agent.py
-#     ├── image_agent/
-#     │   └── agent_graph.py
-#     └── directory_agent/
-#         ├── Teg_analyser.py
-#         ├── teg_analyse_prompt.txt
-#         ├── validate_paths_prompt.txt
-#         ├── validate_tree_structure_prompt.txt
-#         └── validate_tree_files_prompt.txt
-#
-#  If any file lives elsewhere, edit the module path in the import below.
-#  If an import fails, the graph still compiles — you'll see a warning at
-#  startup and tag agents will fall back to placeholder tags.
+#  SECTION 1 — IMPORTS (совместимость нового и старого API агентов)
 # ============================================================================
+
+_IMPORT_ERRORS: list[str] = []
 
 try:
-    from src.agent.text_agent.text_agent import process_text_folder
-    from src.agent.image_agent.agent_graph import image_agent        # ← было: process_folder
+    from src.agent.image_agent.agent_graph import image_agent
+except Exception as _e:
+    image_agent = None
+    _IMPORT_ERRORS.append(f"image_agent: {_e}")
+
+try:
+    from src.agent.image_agent.agent_graph import process_folder as _image_process_folder_legacy
+except Exception:
+    _image_process_folder_legacy = None
+
+try:
+    from src.agent.text_agent.text_agent import text_agent
+except Exception:
+    text_agent = None
+
+try:
+    from src.agent.text_agent.text_agent import process_text_folder as _text_process_folder_legacy
+except Exception:
+    _text_process_folder_legacy = None
+
+if text_agent is None and _text_process_folder_legacy is None:
+    _IMPORT_ERRORS.append(
+        "text_agent: нет ни text_agent(files), ни process_text_folder(dir)"
+    )
+
+try:
     from src.agent.code_agent.code_agent import code_agent
+except Exception as _e:
+    code_agent = None
+    _IMPORT_ERRORS.append(f"code_agent: {_e}")
+
+try:
     from src.agent.directory_agent.Teg_analyser import Teg_analyse
+except Exception as _e:
+    Teg_analyse = None
+    _IMPORT_ERRORS.append(f"Teg_analyse: {_e}")
 
-    AGENTS_LOADED = True
-    IMPORT_ERROR: Optional[Exception] = None
-except ImportError as exc:
-    AGENTS_LOADED = False
-    IMPORT_ERROR = exc
 
-    def process_text_folder(_directory):        return "{}"
-    def image_agent(_files):                    return {}                # ← новый stub
-    def code_agent(_files):                     return {}
-    def Teg_analyse(_directory):                return []
+def _stub_files_agent(_files):                       return {}
+def _stub_folder_agent(_directory):                  return {}
+def _stub_teg(_directory, _prefs="", _ctx=""):       return []
+
+if image_agent is None and _image_process_folder_legacy is None:
+    image_agent = _stub_files_agent
+if text_agent is None and _text_process_folder_legacy is None:
+    text_agent = _stub_files_agent
+if code_agent is None:
+    code_agent = _stub_files_agent
+if Teg_analyse is None:
+    Teg_analyse = _stub_teg
+
+AGENTS_LOADED = not _IMPORT_ERRORS
+IMPORT_ERROR: Optional[Exception] = (
+    Exception("; ".join(_IMPORT_ERRORS)) if _IMPORT_ERRORS else None
+)
 
 
 # ============================================================================
@@ -65,21 +91,21 @@ OLLAMA_MODEL    = os.getenv("OLLAMA_MODEL", "qwen2.5:7b")
 MAX_ATTEMPTS   = 4
 MAX_TOTAL_SIZE = 1 * 1024 * 1024 * 1024      # 1 GB
 
-# Directory containing Teg_analyser.py + its 4 prompt .txt files.
-# Defaults to <this file>/directory_agent/.  Override via env if needed.
 DIRECTORY_AGENT_PROMPTS_DIR = os.getenv(
     "DIRECTORY_AGENT_PROMPTS_DIR",
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "directory_agent"),
 )
 
-# Extension list per spec (authoritative). Files with other extensions ignored.
+ROLLBACK_DIR = os.path.join(DIRECTORY_AGENT_PROMPTS_DIR, "rollback")
+
 AGENT_EXTENSIONS = {
     "text_agent": {
         ".txt", ".md", ".rtf", ".csv", ".tsv", ".json", ".xml",
         ".yml", ".yaml", ".ini", ".cfg", ".conf", ".log", ".tex", ".rst",
     },
     "image_agent": {
-        ".raw", ".jpg", ".png", ".tiff", ".bmp", ".gif", ".webp"
+        ".raw", ".jpg", ".jpeg", ".jfif", ".png", ".tiff",
+        ".bmp", ".gif", ".webp",
     },
     "coding_agent": {
         ".cpp", ".c", ".py",
@@ -119,57 +145,164 @@ you MUST reply with exactly this sentence (no extra text):
 # ============================================================================
 
 class State(TypedDict):
-    messages:        Annotated[list[BaseMessage], add_messages]
-    directory:       Optional[str]
-    intent:          str
-    classification:  Optional[dict]
-    total_size:      int
-    text_tags:       Optional[dict]
-    image_tags:      Optional[dict]
-    coding_tags:     Optional[dict]
-    text_attempts:   int
-    image_attempts:  int
-    coding_attempts: int
-    text_done:       bool
-    image_done:      bool
-    coding_done:     bool
-    final_summary:   Optional[str]
-    error:           Optional[str]
+    messages:          Annotated[list[BaseMessage], add_messages]
+    directory:         Optional[str]
+    intent:            str
+    classification:    Optional[dict]
+    total_size:        int
+    text_tags:         Optional[dict]
+    image_tags:        Optional[dict]
+    coding_tags:       Optional[dict]
+    text_attempts:     int
+    image_attempts:    int
+    coding_attempts:   int
+    text_done:         bool
+    image_done:        bool
+    coding_done:       bool
+    final_summary:     Optional[str]
+    error:             Optional[str]
+    user_preferences:  Optional[str]
 
 
 llm = ChatOllama(model=OLLAMA_MODEL, base_url=OLLAMA_BASE_URL, temperature=0)
 
 
 # ============================================================================
-#  ⚠️  SECTION 2 — AGENT ADAPTERS  ⚠️
-#  ────────────────────────────────────────────────────────────────────────
-#  These translate between YOUR agents' real signatures and the contracts
-#  the orchestrator nodes expect.  You normally do NOT need to edit them.
+#  SECTION 2 — ADAPTERS
 # ============================================================================
 
-def call_text_agent(directory: str, wanted_files: list[str]) -> dict[str, list[str]]:
-    """
-    Your `process_text_folder(folder)` scans the whole folder and returns a
-    JSON string.  We parse it and keep only files that match our
-    classification (wanted_files).
+def _long(path: str) -> str:
+    if os.name != "nt":
+        return path
+    p = os.path.abspath(path)
+    if len(p) < 240 or p.startswith("\\\\?\\"):
+        return p
+    return "\\\\?\\" + p
 
-    Returns {} on any failure so the node can trigger a retry.
-    """
+
+def _exists(path: str) -> bool:
     try:
-        raw_str = process_text_folder(directory)
-        data = json.loads(raw_str)
-        if not isinstance(data, dict):
-            return {}
-        return {f: data[f] for f in wanted_files if f in data and isinstance(data[f], list)}
-    except Exception:
-        return {}
+        return os.path.exists(_long(path))
+    except OSError:
+        return False
 
-def call_directory_agent(combined_tags: dict[str, list[str]], directory: str) -> dict:
+
+def _safe_move(src: str, dst: str) -> str:
+    parent = os.path.dirname(dst)
+    if parent:
+        os.makedirs(_long(parent), exist_ok=True)
+
+    final_dst = dst
+    if _exists(final_dst):
+        base, ext = os.path.splitext(dst)
+        n = 1
+        while _exists(final_dst):
+            final_dst = f"{base}_{n}{ext}"
+            n += 1
+
+    shutil.move(_long(src), _long(final_dst))
+    return final_dst
+
+
+def _filter_raw(raw, wanted_files: list[str]) -> dict[str, list[str]]:
+    if not isinstance(raw, dict):
+        return {}
+    out: dict[str, list[str]] = {}
+    for f in wanted_files:
+        tags = raw.get(f)
+        if not isinstance(tags, list) or not tags:
+            continue
+        if tags == ["error"]:
+            continue
+        out[f] = tags
+    return out
+
+
+def _backup_path(directory: str) -> str:
+    h = hashlib.md5(os.path.abspath(directory).encode("utf-8")).hexdigest()[:12]
+    return os.path.join(ROLLBACK_DIR, f"{h}.json")
+
+
+def _save_backup(directory: str, moved: list) -> None:
+    if not moved:
+        return
+    try:
+        os.makedirs(ROLLBACK_DIR, exist_ok=True)
+        data = {
+            "directory": os.path.abspath(directory),
+            "timestamp": time.time(),
+            "moved": moved,
+        }
+        with open(_backup_path(directory), "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except Exception as e:
+        print(f"[backup] warn: {e}", flush=True)
+
+
+def _folder_context(directory: str) -> str:
+    return os.path.basename(os.path.normpath(os.path.abspath(directory)))
+
+
+def _strip_self_folder(parts: list[str], folder_ctx: str) -> list[str]:
     """
-    Writes tegs.json to DIRECTORY_AGENT_PROMPTS_DIR (where Teg_analyser.py
-    and its prompt .txt files live), then calls Teg_analyse(directory) — the
-    new signature takes the target folder, not the prompts folder.
+    Защита: если LLM вернул путь, начинающийся с имени корневой папки
+    (например, target_dir='cpp', path='cpp/Technology/...' или 'cpp/x.txt'),
+    срезаем этот сегмент.
     """
+    if not folder_ctx or not parts:
+        return parts
+    if parts[0].lower() == folder_ctx.lower():
+        return parts[1:]
+    return parts
+
+
+def call_text_agent(directory: str, wanted_files: list[str]) -> dict[str, list[str]]:
+    if not wanted_files:
+        return {}
+    full_paths = [os.path.join(directory, f) for f in wanted_files]
+
+    if text_agent is not None:
+        try:
+            return _filter_raw(text_agent(full_paths), wanted_files)
+        except Exception:
+            pass
+
+    if _text_process_folder_legacy is not None:
+        try:
+            raw = _text_process_folder_legacy(directory)
+            data = json.loads(raw) if isinstance(raw, str) else raw
+            return _filter_raw(data, wanted_files)
+        except Exception:
+            pass
+
+    return {}
+
+
+def call_image_agent(directory: str, wanted_files: list[str]) -> dict[str, list[str]]:
+    if not wanted_files:
+        return {}
+    full_paths = [os.path.join(directory, f) for f in wanted_files]
+
+    if image_agent is not None:
+        try:
+            return _filter_raw(image_agent(full_paths), wanted_files)
+        except Exception:
+            pass
+
+    if _image_process_folder_legacy is not None:
+        try:
+            raw = _image_process_folder_legacy(directory)
+            data = json.loads(raw) if isinstance(raw, str) else raw
+            return _filter_raw(data, wanted_files)
+        except Exception:
+            pass
+
+    return {}
+
+
+def call_directory_agent(combined_tags: dict[str, list[str]],
+                         directory: str,
+                         preferences: str = "") -> dict:
     prompts_dir = DIRECTORY_AGENT_PROMPTS_DIR
     result = {"moved": [], "errors": [], "total": 0}
 
@@ -178,16 +311,23 @@ def call_directory_agent(combined_tags: dict[str, list[str]], directory: str) ->
 
     tegs_path = os.path.join(prompts_dir, "tegs.json")
     try:
+        os.makedirs(prompts_dir, exist_ok=True)
         with open(tegs_path, "w", encoding="utf-8") as f:
             json.dump(combined_tags, f, ensure_ascii=False, indent=2)
     except Exception as e:
         return {**result, "error": f"could not write tegs.json: {e}"}
 
+    folder_ctx = _folder_context(directory)
+
+    # Пробуем новый API (Teg_analyse с folder_context), затем старый.
+    paths = None
     try:
-        # ⬇️  CHANGED: pass the target directory, not the prompts dir.
-        #     Teg_analyse now reads prompts + tegs.json from its own module dir
-        #     and only uses `directory` to validate that filenames exist.
-        paths = Teg_analyse(directory)
+        paths = Teg_analyse(directory, preferences, folder_ctx)
+    except TypeError:
+        try:
+            paths = Teg_analyse(directory, preferences)
+        except TypeError:
+            paths = Teg_analyse(directory)
     except Exception as e:
         return {**result, "error": f"Teg_analyse failed: {e}"}
 
@@ -199,21 +339,28 @@ def call_directory_agent(combined_tags: dict[str, list[str]], directory: str) ->
     for path_str in paths:
         if not isinstance(path_str, str) or "/" not in path_str:
             continue
-        fname = path_str.split("/")[-1]
+        parts = [p for p in path_str.replace("\\", "/").split("/") if p]
+        parts = _strip_self_folder(parts, folder_ctx)
+        if len(parts) < 2:
+            result["errors"].append({"path": path_str,
+                                     "error": "empty after stripping self-folder"})
+            continue
+        fname = parts[-1]
         src = os.path.join(directory, fname)
-        dst = os.path.join(directory, *path_str.split("/"))
+        dst = os.path.join(directory, *parts)
 
-        if not os.path.exists(src):
+        if not _exists(src):
             result["errors"].append({"file": fname, "error": "source not found"})
             continue
         try:
-            os.makedirs(os.path.dirname(dst), exist_ok=True)
-            shutil.move(src, dst)
-            result["moved"].append({"from": src, "to": dst})
+            final_dst = _safe_move(src, dst)
+            result["moved"].append({"from": src, "to": final_dst})
+            _save_backup(directory, result["moved"])
         except Exception as e:
             result["errors"].append({"file": fname, "error": str(e)})
 
     return result
+
 
 # ============================================================================
 #  Helpers
@@ -296,7 +443,8 @@ def orchestrator_node(state):
         if resolved:
             return {"intent": "sort", "directory": resolved}
         msg = f"❌ The path `{raw}` does not exist or is not a directory."
-        return {"intent": "error", "messages": [AIMessage(content=msg)], "final_summary": msg}
+        return {"intent": "error", "messages": [AIMessage(content=msg)],
+                "final_summary": msg}
 
     return {"intent": "chat"}
 
@@ -308,7 +456,6 @@ def chat_node(state):
 
 
 def sorting_agent_node(state):
-    """Step 1.1 + 1.6 — classify by extension, reject directories over 1 GB."""
     directory = state["directory"]
     classification = {name: [] for name in AGENT_EXTENSIONS}
     total_size = 0
@@ -325,14 +472,11 @@ def sorting_agent_node(state):
                 break
 
     if total_size > MAX_TOTAL_SIZE:
-        return {"classification": classification, "total_size": total_size, "error": "weight"}
+        return {"classification": classification, "total_size": total_size,
+                "error": "weight"}
 
     return {"classification": classification, "total_size": total_size}
 
-
-# ---------------------------------------------------------------------------
-# Tag-agent worker nodes — thin wrappers around Section-2 adapters
-# ---------------------------------------------------------------------------
 
 def text_agent_node(state):
     attempt = (state.get("text_attempts") or 0) + 1
@@ -342,12 +486,9 @@ def text_agent_node(state):
         return {"text_tags": {}, "text_attempts": attempt, "text_done": True}
 
     raw = call_text_agent(state["directory"], files)
-
-    # Retry if agent returned nothing usable
     if not raw:
         return {"text_attempts": attempt, "text_done": False}
 
-    # Fill fallbacks for files the agent didn't cover (e.g. .rtf, .xml)
     result = {f: ["text"] for f in files}
     for f, tags in raw.items():
         if f in result and _tags_look_valid(tags):
@@ -363,17 +504,10 @@ def image_agent_node(state):
     if not files:
         return {"image_tags": {}, "image_attempts": attempt, "image_done": True}
 
-    full_paths = [os.path.join(state["directory"], f) for f in files]
-    try:
-        raw = image_agent(full_paths)
-    except Exception:
-        raw = {}
-
+    raw = call_image_agent(state["directory"], files)
     if not raw:
         return {"image_attempts": attempt, "image_done": False}
 
-    # Fallback для файлов, которые image_agent пропустил
-    # (нечитаемо / VLM вернул ошибку)
     result = {f: ["image"] for f in files}
     for f, tags in raw.items():
         if f in result and _tags_look_valid(tags):
@@ -395,10 +529,10 @@ def coding_agent_node(state):
     except Exception:
         raw = {}
 
+    raw = _filter_raw(raw, files)
     if not raw:
         return {"coding_attempts": attempt, "coding_done": False}
 
-    # Fallback tag for files code_agent skipped (e.g. unreadable / LLM error)
     result = {f: ["code"] for f in files}
     for f, tags in raw.items():
         if f in result and _tags_look_valid(tags):
@@ -408,22 +542,19 @@ def coding_agent_node(state):
 
 
 def aggregator_node(state):
-    """Step 1.3 + 1.4."""
     combined: dict[str, list[str]] = {}
     for key in ("text_tags", "image_tags", "coding_tags"):
         combined.update(state.get(key) or {})
 
     directory = state["directory"]
-    outcome = call_directory_agent(combined, directory)
+    prefs = state.get("user_preferences") or ""
+    outcome = call_directory_agent(combined, directory, prefs)
 
-    # Exact success message from spec (1.4)
     msg = (
         f'I sorted "{directory}" directory. '
         f'If you dont like the way i sorted files you can ask me to reverse changes i made.'
     )
 
-    # If the directory_agent itself failed (e.g. missing prompts), surface it
-    # clearly without breaking the wording requirement above.
     if isinstance(outcome, dict) and outcome.get("error"):
         msg += f'\n\n⚠️ directory_agent error: {outcome["error"]}'
 
@@ -561,10 +692,9 @@ graph = builder.compile()
 # ============================================================================
 if not AGENTS_LOADED:
     print(
-        "\n⚠️  [file-sorter-agent] Could not import your agents "
-        f"({IMPORT_ERROR!r}).\n"
-        "   Edit SECTION 1 of src/agent/graph.py to point at the correct modules.\n"
-        "   Graph will run, but tag agents will return placeholder ['text']/['image']/['code'] tags.\n"
+        "\n⚠️  [file-sorter-agent] Could not import some agents:\n"
+        f"   {IMPORT_ERROR}\n"
+        "   Проверьте SECTION 1 в src/agent/graph.py.\n"
     )
 else:
     print(f"[file-sorter-agent] agents loaded ✓  prompts dir: {DIRECTORY_AGENT_PROMPTS_DIR}")

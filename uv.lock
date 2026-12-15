@@ -16,6 +16,7 @@ dependencies = [
     { name = "langgraph-checkpoint-sqlite" },
     { name = "langgraph-cli", extra = ["inmem"] },
     { name = "langgraph-supervisor" },
+    { name = "ollama" },
     { name = "pillow" },
 ]
 
@@ -35,6 +36,7 @@ requires-dist = [
     { name = "langgraph-checkpoint-sqlite", specifier = ">=3.1.1" },
     { name = "langgraph-cli", extras = ["inmem"], specifier = ">=0.4.36" },
     { name = "langgraph-supervisor", specifier = ">=0.0.31" },
+    { name = "ollama", specifier = ">=0.6.3" },
     { name = "pillow", specifier = ">=13.0.0" },
 ]
 

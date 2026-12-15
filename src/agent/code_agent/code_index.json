@@ -336,5 +336,811 @@
     "segment tree",
     "array algorithm",
     "data structures"
+  ],
+  "Armstrong_link.cpp": [
+    "c++",
+    "dfs",
+    "graph theory",
+    "sorting algorithm",
+    "set",
+    "array algorithm"
+  ],
+  "Benny_and_labirint.cpp": [
+    "c++",
+    "topological-sort",
+    "graph-theory",
+    "dfs",
+    "connected-component",
+    "data-structures",
+    "array-algorithm",
+    "sorting-algorithm"
+  ],
+  "Floid.cpp": [
+    "c++",
+    "dijkstra algorithm",
+    "graph theory",
+    "array algorithm",
+    "data structures"
+  ],
+  "Floid_2.cpp": [
+    "c++",
+    "floyd-warshall",
+    "dynamic programming",
+    "array algorithm",
+    "shortestpath",
+    "graphtheory"
+  ],
+  "Klash.cpp": [
+    "c++",
+    "graph theory",
+    "priority queue",
+    "euclidean distance",
+    "array algorithm",
+    "data structures"
+  ],
+  "LCA.cpp": [
+    "c++",
+    "lca algorithm",
+    "graph theory",
+    "data structures"
+  ],
+  "Labirint_smart.cpp": [
+    "c++",
+    "dijkstra",
+    "graph theory",
+    "array algorithm",
+    "data structures"
+  ],
+  "Livnepolis.cpp": [
+    "c++",
+    "dijkstra",
+    "graph theory",
+    "array algorithm"
+  ],
+  "New_Vavilonia.cpp": [
+    "c++",
+    "graph theory",
+    "breadth-first search",
+    "array algorithm",
+    "data structures"
+  ],
+  "Pojar_bezopastnost.cpp": [
+    "c++",
+    "topological-sort",
+    "graph theory",
+    "depth-first-search",
+    "array algorithm",
+    "data structures",
+    "sport programming"
+  ],
+  "TopSort_dfs.cpp": [
+    "c++",
+    "dfs",
+    "topological sorting",
+    "graph theory",
+    "array algorithm"
+  ],
+  "bfs_matrix.cpp": [
+    "c++",
+    "breadth-first search",
+    "graph theory",
+    "array algorithm",
+    "data structures"
+  ],
+  "boloto.cpp": [
+    "c++",
+    "graph theory",
+    "dijkstra",
+    "priorityqueue",
+    "geometry",
+    "array algorithm"
+  ],
+  "bridges.cpp": [
+    "c++",
+    "dfs",
+    "graph theory",
+    "sorting algorithm",
+    "array algorithm"
+  ],
+  "brigada_666.cpp": [
+    "c++",
+    "graph theory",
+    "dfs",
+    "array algorithm",
+    "data structures"
+  ],
+  "bus_stations.cpp": [
+    "c++",
+    "graph theory",
+    "dfs",
+    "array algorithm"
+  ],
+  "businki.cpp": [
+    "c++",
+    "graph theory",
+    "bfs",
+    "array algorithm",
+    "data structures"
+  ],
+  "cheepest_root.cpp": [
+    "c++",
+    "lca",
+    "tree algorithm",
+    "graph theory"
+  ],
+  "circle.cpp": [
+    "c++",
+    "graph theory",
+    "dfs",
+    "cycle detection",
+    "array algorithm"
+  ],
+  "color_tree.cpp": [
+    "c++",
+    "dfs",
+    "graph theory",
+    "set",
+    "vector",
+    "array algorithm",
+    "data structures"
+  ],
+  "comanda_2.cpp": [
+    "c++",
+    "graph theory",
+    "dfs",
+    "cycle detection",
+    "array algorithm",
+    "data structures"
+  ],
+  "components.cpp": [
+    "c++",
+    "dfs",
+    "graph theory",
+    "array algorithm",
+    "data structures"
+  ],
+  "count_derevo.cpp": [
+    "c++",
+    "binarysearch",
+    "segmenttree",
+    "arrayalgorithm",
+    "datastructures",
+    "math",
+    "sportprogramming"
+  ],
+  "count_drevo.cpp": [
+    "c++",
+    "segment tree",
+    "dynamic programming",
+    "array algorithm",
+    "graph theory",
+    "number theory",
+    "sorting algorithm",
+    "string algorithm"
+  ],
+  "deadp47_moped47.cpp": [
+    "c++",
+    "graph theory",
+    "dijkstra",
+    "priority queue",
+    "array algorithm",
+    "data structures"
+  ],
+  "deikstra.cpp": [
+    "c++",
+    "dijkstra",
+    "graph theory",
+    "shortest path",
+    "array algorithm",
+    "priority queue"
+  ],
+  "deikstra_matrix.cpp": [
+    "c++",
+    "dijkstra",
+    "graph theory",
+    "array algorithm",
+    "data structures"
+  ],
+  "derevo.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "dynamic programming",
+    "tree algorithm"
+  ],
+  "derevo_check.cpp": [
+    "c++",
+    "graph theory",
+    "dfs",
+    "array algorithm",
+    "data structures"
+  ],
+  "derevo_otrezkov.cpp": [
+    "c++",
+    "binarytree",
+    "segmenttree",
+    "arrayalgorithm",
+    "datastructures",
+    "prefixsum",
+    "numbertheory",
+    "math",
+    "treealgorithm"
+  ],
+  "dif_perepis.cpp": [
+    "c++",
+    "string algorithm",
+    "string manipulation",
+    "array algorithm"
+  ],
+  "dot_spliting.cpp": [
+    "c++",
+    "dfs",
+    "graph theory",
+    "array algorithm"
+  ],
+  "dots_connecting.cpp": [
+    "c++",
+    "graph theory",
+    "dijkstra",
+    "geometry",
+    "array algorithm",
+    "priority queue"
+  ],
+  "double_connecting.cpp": [
+    "c++",
+    "dfs",
+    "graph theory",
+    "sorting algorithm",
+    "array algorithm",
+    "sport programming"
+  ],
+  "dvudol_ckecks.cpp": [
+    "c++",
+    "map",
+    "string algorithm",
+    "array algorithm",
+    "data structures",
+    "graph theory",
+    "sport programming"
+  ],
+  "evacuation.cpp": [
+    "c++",
+    "graph theory",
+    "deque",
+    "vector",
+    "data structures",
+    "shortestpath"
+  ],
+  "graph_bolishe.cpp": [
+    "c++",
+    "vector",
+    "graph theory",
+    "array algorithm"
+  ],
+  "horse.cpp": [
+    "c++",
+    "array algorithm",
+    "deque",
+    "graph theory",
+    "search algorithm",
+    "sport programming"
+  ],
+  "inversions.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "number theory",
+    "sport programming"
+  ],
+  "is_topsort.cpp": [
+    "c++",
+    "graph theory",
+    "topological sorting"
+  ],
+  "island_gos.cpp": [
+    "c++",
+    "deque",
+    "vector",
+    "bfs",
+    "graph theory",
+    "shortest path"
+  ],
+  "k-invertions.cpp": [
+    "c++",
+    "array algorithm",
+    "sorting algorithm",
+    "data structures"
+  ],
+  "labirint.cpp": [
+    "c++",
+    "graph theory",
+    "bfs",
+    "array algorithm",
+    "data structures"
+  ],
+  "labirint_of_mind.cpp": [
+    "c++",
+    "dijkstra",
+    "graph theory",
+    "priority queue",
+    "array algorithm"
+  ],
+  "lakes.cpp": [
+    "c++",
+    "graph theory",
+    "dijkstra",
+    "priority queue",
+    "array algorithm"
+  ],
+  "longest_way.cpp": [
+    "c++",
+    "graph theory",
+    "deque",
+    "vector",
+    "dynamic programming",
+    "shortestpath"
+  ],
+  "magnets.cpp": [
+    "c++",
+    "graph theory",
+    "depth-first search",
+    "articulation points",
+    "array algorithm",
+    "data structures"
+  ],
+  "matrix_to_list.cpp": [
+    "c++",
+    "graph theory",
+    "array algorithm",
+    "sorting algorithm",
+    "data structures"
+  ],
+  "max_na_otr.cpp": [
+    "c++",
+    "binarysearch",
+    "dynamicprogramming",
+    "segmenttree",
+    "arrayalgorithm",
+    "datastructures",
+    "math",
+    "numbertheory",
+    "sportprogramming"
+  ],
+  "max_otr.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "sorting algorithm"
+  ],
+  "maximum.cpp": [
+    "c++",
+    "binarysearch",
+    "dynamicprogramming",
+    "arrayalgorithm",
+    "sortingalgorithm",
+    "graphtheory",
+    "math",
+    "segmenttree"
+  ],
+  "mhp8.cpp": [
+    "c++",
+    "fraction operations",
+    "arithmetic operators overloading",
+    "io operations",
+    "number theory"
+  ],
+  "min_pocritie.cpp": [
+    "c++",
+    "graph theory",
+    "depth-first search",
+    "array algorithm"
+  ],
+  "min_udal.cpp": [
+    "c++",
+    "graph theory",
+    "bfs",
+    "array algorithm",
+    "data structures"
+  ],
+  "n_v_v_na_m.cpp": [
+    "c++",
+    "math",
+    "number theory",
+    "array algorithm"
+  ],
+  "needed_long.cpp": [
+    "c++",
+    "graph theory",
+    "deque",
+    "map",
+    "search algorithm",
+    "number theory"
+  ],
+  "p_q_horse.cpp": [
+    "c++",
+    "graph theory",
+    "bfs",
+    "array algorithm",
+    "data structures"
+  ],
+  "parking.cpp": [
+    "c++",
+    "vector",
+    "array algorithm",
+    "dynamic programming",
+    "graph theory",
+    "sport programming"
+  ],
+  "parosochetania.cpp": [
+    "c++",
+    "maximummatching",
+    "bipartitematching",
+    "graphalgorithm",
+    "graphtheory",
+    "arrayalgorithm"
+  ],
+  "pribav_otrezok.cpp": [
+    "c++",
+    "binary lifting",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "dynamic programming"
+  ],
+  "proezd_cost.cpp": [
+    "c++",
+    "graph theory",
+    "bfs",
+    "vector",
+    "deque",
+    "array algorithm"
+  ],
+  "radio.cpp": [
+    "c++",
+    "graph theory",
+    "dfs",
+    "array algorithm",
+    "geometry",
+    "sorting algorithm"
+  ],
+  "range_derevo_otr.cpp": [
+    "c++",
+    "binary search",
+    "sorting algorithm",
+    "array algorithm",
+    "segment tree",
+    "number theory",
+    "sport programming"
+  ],
+  "rebr_count.cpp": [
+    "c++",
+    "array algorithm",
+    "binary search",
+    "math",
+    "sorting algorithm"
+  ],
+  "ros_atom_E.cpp": [
+    "c++",
+    "graph theory",
+    "bfs",
+    "array algorithm",
+    "data structures"
+  ],
+  "rozloz_na_prost.cpp": [
+    "c++",
+    "number theory",
+    "math",
+    "integer factorization",
+    "array algorithm"
+  ],
+  "safe_connection.cpp": [
+    "c++",
+    "dijkstra",
+    "graph theory",
+    "array algorithm",
+    "priority queue"
+  ],
+  "shortest_LCA.cpp": [
+    "c++",
+    "lca",
+    "graph theory",
+    "depth-first search",
+    "array algorithm",
+    "data structures"
+  ],
+  "shortest_to_all.cpp": [
+    "c++",
+    "graph theory",
+    "dijkstra",
+    "array algorithm",
+    "data structures"
+  ],
+  "shortest_way.cpp": [
+    "c++",
+    "dynamicprogramming",
+    "bitmask",
+    "graphtheory",
+    "arrayalgorithm"
+  ],
+  "spantree.cpp": [
+    "c++",
+    "graph theory",
+    "dijkstra",
+    "priority queue",
+    "array algorithm"
+  ],
+  "spisivanie.cpp": [
+    "c++",
+    "graph theory",
+    "dfs",
+    "bipartite graph",
+    "array algorithm"
+  ],
+  "spy.cpp": [
+    "c++",
+    "graph theory",
+    "dijkstra",
+    "geometry",
+    "array algorithm"
+  ],
+  "sum_opat.cpp": [
+    "c++",
+    "array algorithm",
+    "prefix sum",
+    "segment tree",
+    "binary operation",
+    "update operation",
+    "sport programming"
+  ],
+  "tablet.cpp": [
+    "c++",
+    "array algorithm",
+    "bfs",
+    "graph theory"
+  ],
+  "teleport.cpp": [
+    "c++",
+    "graph theory",
+    "dijkstra",
+    "geometry",
+    "array algorithm",
+    "data structures"
+  ],
+  "top_sort.cpp": [
+    "c++",
+    "graph theory",
+    "dfs",
+    "topological sorting",
+    "array algorithm",
+    "data structures"
+  ],
+  "unique_TopSort.cpp": [
+    "c++",
+    "dfs",
+    "topological sorting",
+    "graph theory",
+    "data structures",
+    "array algorithm"
+  ],
+  "wave_graph.cpp": [
+    "c++",
+    "graph theory",
+    "bfs",
+    "array algorithm"
+  ],
+  "znako_chered.cpp": [
+    "c++",
+    "fenwick tree",
+    "array algorithm",
+    "data structures",
+    "prefix sums",
+    "dynamic programming",
+    "number theory",
+    "sport programming"
+  ],
+  "znako_sum.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "prefix sum",
+    "number theory",
+    "string algorithm",
+    "sport programming"
+  ],
+  "Copy_Paste.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "sorting algorithm"
+  ],
+  "DO_adecvat.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "string algorithm",
+    "sport programming"
+  ],
+  "DO_mass.cpp": [
+    "c++",
+    "fenwick tree",
+    "dynamic programming",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "sport programming"
+  ],
+  "DO_mass_min.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "sorting algorithm"
+  ],
+  "DO_mass_sum.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "sport programming"
+  ],
+  "DO_sum.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "range update",
+    "range query"
+  ],
+  "NOD.cpp": [
+    "c++",
+    "number theory",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "string algorithm"
+  ],
+  "POCKET_RICK.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "sport programming"
+  ],
+  "XOR.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "bitwise operations",
+    "update query",
+    "range query"
+  ],
+  "all_NVP.cpp": [
+    "c++",
+    "segmenttree",
+    "arrayalgorithm",
+    "sortingalgorithm",
+    "numbertheory",
+    "datastructures"
+  ],
+  "arithmetic_mean.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "dynamic programming"
+  ],
+  "circle_RMQ.cpp": [
+    "c++",
+    "fenwick tree",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "math",
+    "dynamic programming",
+    "graph theory",
+    "sport programming"
+  ],
+  "closest_biggir.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "dynamic programming"
+  ],
+  "gcd_otr.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "range update",
+    "range query"
+  ],
+  "inversion_count.cpp": [
+    "c++",
+    "array algorithm",
+    "sorting algorithm",
+    "binary indexed tree",
+    "data structures",
+    "math"
+  ],
+  "loki.cpp": [
+    "c++",
+    "segment tree",
+    "binary search",
+    "array algorithm",
+    "data structures",
+    "graph theory"
+  ],
+  "mergeTree.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "binary search",
+    "data structures",
+    "sorting algorithm"
+  ],
+  "okna.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "sorting algorithm",
+    "math"
+  ],
+  "summa_prost.cpp": [
+    "c++",
+    "array algorithm",
+    "modular arithmetic",
+    "prefix sum",
+    "number theory",
+    "sport programming"
+  ],
+  "tetris.cpp": [
+    "c++",
+    "implicit segment tree",
+    "segment tree",
+    "data structures",
+    "string algorithm",
+    "array algorithm"
+  ],
+  "vika_otr.cpp": [
+    "c++",
+    "segment tree",
+    "2d segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "math"
+  ],
+  "vika_otr_2.cpp": [
+    "c++",
+    "segment tree",
+    "binary search",
+    "array algorithm",
+    "data structures",
+    "graph theory"
+  ],
+  "zeros.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "sport programming"
   ]
 }

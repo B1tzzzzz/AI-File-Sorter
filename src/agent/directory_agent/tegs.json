@@ -1,15 +1,206 @@
 {
-  "OIP.webp": [
-    "red hair",
-    "glasses",
-    "t-shirt",
-    "cartoon character",
-    "pointing"
+  "Copy_Paste.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "sorting algorithm"
   ],
-  "qwee.webp": [
-    "frosty",
-    "morning",
-    "landscape",
-    "reflection"
+  "DO_adecvat.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "string algorithm",
+    "sport programming"
+  ],
+  "DO_mass.cpp": [
+    "c++",
+    "fenwick tree",
+    "dynamic programming",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "sport programming"
+  ],
+  "DO_mass_min.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "sorting algorithm"
+  ],
+  "DO_mass_sum.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "sport programming"
+  ],
+  "DO_sum.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "range update",
+    "range query"
+  ],
+  "NOD.cpp": [
+    "c++",
+    "number theory",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "string algorithm"
+  ],
+  "NVP_fast.cpp": [
+    "code"
+  ],
+  "POCKET_RICK.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "sport programming"
+  ],
+  "XOR.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "bitwise operations",
+    "update query",
+    "range query"
+  ],
+  "all_NVP.cpp": [
+    "c++",
+    "segmenttree",
+    "arrayalgorithm",
+    "sortingalgorithm",
+    "numbertheory",
+    "datastructures"
+  ],
+  "arithmetic_mean.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "dynamic programming"
+  ],
+  "circle_RMQ.cpp": [
+    "c++",
+    "fenwick tree",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "math",
+    "dynamic programming",
+    "graph theory",
+    "sport programming"
+  ],
+  "closest_biggir.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "dynamic programming"
+  ],
+  "gcd_otr.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "number theory",
+    "range update",
+    "range query"
+  ],
+  "inversion_count.cpp": [
+    "c++",
+    "array algorithm",
+    "sorting algorithm",
+    "binary indexed tree",
+    "data structures",
+    "math"
+  ],
+  "loki.cpp": [
+    "c++",
+    "segment tree",
+    "binary search",
+    "array algorithm",
+    "data structures",
+    "graph theory"
+  ],
+  "mergeTree.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "binary search",
+    "data structures",
+    "sorting algorithm"
+  ],
+  "okna.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "sorting algorithm",
+    "math"
+  ],
+  "summa_prost.cpp": [
+    "c++",
+    "array algorithm",
+    "modular arithmetic",
+    "prefix sum",
+    "number theory",
+    "sport programming"
+  ],
+  "tetris.cpp": [
+    "c++",
+    "implicit segment tree",
+    "segment tree",
+    "data structures",
+    "string algorithm",
+    "array algorithm"
+  ],
+  "vika_otr.cpp": [
+    "c++",
+    "segment tree",
+    "2d segment tree",
+    "array algorithm",
+    "data structures",
+    "binary search",
+    "math"
+  ],
+  "vika_otr_2.cpp": [
+    "c++",
+    "segment tree",
+    "binary search",
+    "array algorithm",
+    "data structures",
+    "graph theory"
+  ],
+  "zeros.cpp": [
+    "c++",
+    "segment tree",
+    "array algorithm",
+    "data structures",
+    "sport programming"
+  ],
+  "znako_chered.cpp": [
+    "c++",
+    "fenwick tree",
+    "array algorithm",
+    "data structures",
+    "prefix sums",
+    "dynamic programming",
+    "number theory",
+    "sport programming"
   ]
 }
