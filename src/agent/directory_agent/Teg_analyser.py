@@ -3,7 +3,6 @@ from pathlib import Path
 import re
 import json
 import time
-from pathlib import Path
 from collections import Counter, defaultdict
 from ollama import Client
 
@@ -184,7 +183,6 @@ def validate_paths(paths, expected_files, tegs=None):
             return False, f"No folder: {p!r}"
         if len(parts) > MAX_PARTS:
             return False, f"Too deep: {p!r}"
-        # ── НОВОЕ: верхний сегмент обязан быть в whitelist ──
         if parts[0] not in WHITELIST_ROOTS:
             return False, f"Bad root: {parts[0]!r} not in whitelist"
         for folder in parts[:-1]:
@@ -705,6 +703,29 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
                 if src != target and _rename_prefix(src, target):
                     applied.append(f"inconsistent {src}/ → {target}/")
 
+        # ── НОВЫЙ тип: явный перенос списка файлов (для пользовательских доработок) ──
+        elif t == "move_files":
+            target = _sanitize_suggest(
+                iss.get("suggest") or iss.get("to") or "").strip("/")
+            files = iss.get("files") or []
+            if not target or not files or not _valid_folder(target):
+                skipped.append({"issue": iss, "why": "bad target/files"})
+                continue
+            for fname in files:
+                if fname not in fixed:
+                    skipped.append({"issue": iss, "why": f"unknown file {fname}"})
+                    continue
+                if not _dest_matches_top(fname, target):
+                    skipped.append({"issue": iss, "why": f"bad top {fname}"})
+                    continue
+                new_path = f"{target}/{fname}"
+                if len(new_path.split("/")) > MAX_PARTS:
+                    skipped.append({"issue": iss, "why": "too deep"})
+                    continue
+                if new_path != fixed[fname]:
+                    applied.append(f"move {fixed[fname]} → {new_path}")
+                    fixed[fname] = new_path
+
     ok, err = validate_paths(list(fixed.values()), set(tegs.keys()), tegs)
     if not ok:
         print(f"    [tree-fix] сломали формат ({err}) — откат")
@@ -838,18 +859,11 @@ def _retry_unresolved(client, model, base_prompt, all_paths_map, tegs):
 
 
 # ════════════════════════════════════════════════════════════════
-#  Оркестратор
+#  Оркестратор первичной сортировки
 # ════════════════════════════════════════════════════════════════
 def Teg_analyse(directory: str,
                 user_preferences: str = "",
                 folder_context: str = "") -> list[str]:
-    """
-    directory          — целевая папка (используется только для валидации имён).
-    user_preferences   — пожелания пользователя (усиленно влияют на все промпты).
-    folder_context     — имя целевой папки (basename). Используется, чтобы
-                         запретить дублирование (cpp/cpp/...). Если пусто —
-                         вычисляется из directory.
-    """
     base = PROMPTS_DIR
 
     if not folder_context and directory:
@@ -961,6 +975,199 @@ def Teg_analyse(directory: str,
     print(f"Время: {time.time() - start_total:.0f}с")
     print(json.dumps(final, ensure_ascii=False, indent=2))
     return final
+
+
+# ════════════════════════════════════════════════════════════════
+#  ДОРАБОТКА ДЕРЕВА ПО ПРОМПТУ ПОЛЬЗОВАТЕЛЯ
+# ════════════════════════════════════════════════════════════════
+def refine_tree_by_prompt(directory: str,
+                          instruction: str,
+                          current_paths: list[str] | None = None,
+                          folder_context: str = "") -> dict:
+    """
+    Перестраивает дерево по инструкции пользователя — БЕЗ повторного
+    запуска агентов тегирования. Опирается на текущий new_paths.json
+    (или переданный current_paths).
+
+    Возвращает dict:
+      ok       bool
+      before   list[str] — входные пути
+      after    list[str] — новые пути
+      changes  list[dict] — [{file, from, to}]
+      applied  list[str] — строки применённых операций
+      skipped  list[dict] — что не применилось
+      error    str | None
+      note     str
+    """
+    base = PROMPTS_DIR
+
+    if current_paths is None:
+        np = base / "new_paths.json"
+        if not np.exists():
+            return {"ok": False, "error": "new_paths.json not found",
+                    "before": [], "after": [], "changes": [],
+                    "applied": [], "skipped": []}
+        try:
+            current_paths = json.loads(np.read_text(encoding="utf-8"))
+        except Exception as e:
+            return {"ok": False, "error": f"bad new_paths.json: {e}",
+                    "before": [], "after": [], "changes": [],
+                    "applied": [], "skipped": []}
+
+    if not isinstance(current_paths, list) or not current_paths:
+        return {"ok": False, "error": "empty current_paths",
+                "before": [], "after": [], "changes": [],
+                "applied": [], "skipped": []}
+
+    if not folder_context and directory:
+        folder_context = os.path.basename(
+            os.path.normpath(os.path.abspath(directory)))
+
+    before_map = {}
+    for p in current_paths:
+        if not isinstance(p, str) or "/" not in p:
+            continue
+        fname = p.split("/")[-1]
+        before_map[fname] = p
+
+    if not before_map:
+        return {"ok": False, "error": "no valid paths in current_paths",
+                "before": [], "after": [], "changes": [],
+                "applied": [], "skipped": []}
+
+    prompt_file = base / "refine_tree_prompt.txt"
+    if prompt_file.exists():
+        prompt = prompt_file.read_text(encoding="utf-8")
+    else:
+        prompt = (
+            "Ты — архитектор дерева директорий. На входе JSON с текущим "
+            "деревом и инструкцией пользователя. Верни JSON-объект "
+            '{"ok": bool, "issues": [...]} с операциями '
+            "(merge, rename_folder, misplaced_file, inconsistent, move_files).\n"
+            "Первый сегмент пути — из whitelist (Animals, Art, ..., Technology, Other, Unsorted). "
+            "PascalCase, без пробелов, ≤5 уровней. Имена файлов не меняй. "
+            "Код (.c/.cpp/.py) — Technology/Programming/...\n"
+            "Верни только JSON."
+        )
+
+    if folder_context:
+        prompt += (
+            "\n\n━━━ КОНТЕКСТ ЦЕЛЕВОЙ ПАПКИ ━━━\n"
+            f"Файлы лежат в директории {folder_context!r}. "
+            f"ЗАПРЕЩЕНО использовать {folder_context!r} как сегмент пути.\n"
+        )
+
+    payload = {
+        "files": before_map,
+        "instruction": instruction,
+    }
+    if folder_context:
+        payload["folder_context"] = folder_context
+
+    print(f"[refine] instruction: {instruction[:120]!r}", flush=True)
+    print(f"[refine] files: {len(before_map)}", flush=True)
+    print(f"[refine] folder_context: {folder_context!r}", flush=True)
+
+    client = Client(timeout=CLIENT_TIMEOUT)
+    messages = [
+        {"role": "system", "content": prompt},
+        {"role": "user", "content": json.dumps(payload, ensure_ascii=False)},
+    ]
+
+    try:
+        print("    [refine-llm]", end="", flush=True)
+        t0 = time.time()
+        chunks = []
+        for part in client.chat(
+            model="qwen2.5:7b", messages=messages, format=JSON_OBJECT_SCHEMA,
+            options={"temperature": 0.1, "num_predict": 2000, "num_ctx": 8192},
+            keep_alive="10m", stream=True,
+        ):
+            chunks.append(part["message"]["content"])
+            print(".", end="", flush=True)
+        content = "".join(chunks)
+        _timed_print(t0)
+    except KeyboardInterrupt:
+        raise
+    except Exception as e:
+        return {"ok": False, "error": f"LLM error: {e}",
+                "before": list(before_map.values()),
+                "after": list(before_map.values()),
+                "changes": [], "applied": [], "skipped": []}
+
+    try:
+        parsed = json.loads(content)
+    except json.JSONDecodeError as e:
+        return {"ok": False,
+                "error": f"JSON decode: {e}\n{content[:300]}",
+                "before": list(before_map.values()),
+                "after": list(before_map.values()),
+                "changes": [], "applied": [], "skipped": []}
+
+    if not isinstance(parsed, dict):
+        return {"ok": False,
+                "error": f"not object: {type(parsed).__name__}",
+                "before": list(before_map.values()),
+                "after": list(before_map.values()),
+                "changes": [], "applied": [], "skipped": []}
+
+    issues = parsed.get("issues", []) or []
+    if not isinstance(issues, list):
+        issues = []
+
+    if parsed.get("ok") is True and not issues:
+        return {"ok": True, "before": list(before_map.values()),
+                "after": list(before_map.values()),
+                "changes": [], "applied": [], "skipped": [],
+                "error": None, "note": parsed.get("note", "")}
+
+    if not issues:
+        return {"ok": True, "before": list(before_map.values()),
+                "after": list(before_map.values()),
+                "changes": [], "applied": [], "skipped": [],
+                "error": None, "note": parsed.get("note", "")}
+
+    allowed = {"merge", "rename_folder", "too_specific",
+               "misplaced_file", "inconsistent", "move_files"}
+    clean = [i for i in issues
+             if isinstance(i, dict) and i.get("type") in allowed]
+
+    print(f"[refine] raw issues: {len(issues)}, allowed: {len(clean)}",
+          flush=True)
+
+    # Для refine теги-валидацию отключаем: пользователь сам решает,
+    # что и куда переносить. Формат (whitelist, код→Programming, глубина) —
+    # всё ещё проверяется внутри _apply_tree_fixes.
+    tegs_for_validation = {fname: [] for fname in before_map.keys()}
+    fixed_map, applied, skipped = _apply_tree_fixes(
+        before_map, clean, tegs_for_validation)
+
+    changes = []
+    for fname, old_path in before_map.items():
+        new_path = fixed_map.get(fname, old_path)
+        if new_path != old_path:
+            changes.append({"file": fname, "from": old_path, "to": new_path})
+
+    # Backup старого new_paths.json → new_paths.before_refine.json
+    try:
+        np = base / "new_paths.json"
+        if np.exists():
+            backup = base / "new_paths.before_refine.json"
+            backup.write_text(np.read_text(encoding="utf-8"), encoding="utf-8")
+        _safe_dump(np, list(fixed_map.values()))
+        print(f"[refine] new_paths.json updated: {len(changes)} changes",
+              flush=True)
+    except Exception as e:
+        print(f"[refine] warn save: {e}", flush=True)
+
+    return {"ok": True,
+            "before": list(before_map.values()),
+            "after": list(fixed_map.values()),
+            "changes": changes,
+            "applied": applied,
+            "skipped": skipped,
+            "error": None,
+            "note": parsed.get("note", "")}
 
 
 if __name__ == "__main__":
