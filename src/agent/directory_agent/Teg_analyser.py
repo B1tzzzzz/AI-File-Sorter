@@ -305,7 +305,8 @@ def _build_prompt_overlay(user_preferences: str, folder_context: str) -> str:
             "Игнорируй их ТОЛЬКО если они противоречат whitelist верхних категорий "
             "или формату (PascalCase, без пробелов, ≤5 уровней). "
             "Во всех остальных случаях — выполняй их буквально: "
-            "если пользователь просит изменить категорию, правило, структуру или названия папок — сделай так, как он просит.\n"
+            "если пользователь просит изменить категорию, правило, структуру "
+            "или названия папок — сделай так, как он просит.\n"
         )
 
     blocks.append(
@@ -591,7 +592,60 @@ def _ask_tree_files(client, model, prompt, batch_paths, tegs):
 # ════════════════════════════════════════════════════════════════
 #  Применение правок с проверкой тегов
 # ════════════════════════════════════════════════════════════════
-def _apply_tree_fixes(all_paths_map, issues, tegs):
+def _resolve_folder(spec: str, existing_folders: set, hint_src: str = "",
+                    is_code: bool = False) -> str:
+    """
+    Разрешает спеку папки от LLM в полный валидный путь.
+    Возвращает "" если ничего не получилось.
+    """
+    spec = (spec or "").strip("/")
+    if not spec:
+        return ""
+
+    first = spec.split("/")[0]
+    if first in WHITELIST_ROOTS:
+        return _sanitize_suggest(spec)
+    if first.lower() in BAD_ROOTS:
+        return _sanitize_suggest(spec)
+
+    # Case-insensitive suffix match по существующим папкам
+    if existing_folders:
+        spec_low = spec.lower()
+        cands = []
+        for f in existing_folders:
+            fl = f.lower()
+            if fl == spec_low or fl.endswith("/" + spec_low):
+                cands.append(f)
+        if len(cands) == 1:
+            return cands[0]
+        if len(cands) > 1 and hint_src:
+            src_root = hint_src.strip("/").split("/")[0]
+            if src_root in WHITELIST_ROOTS:
+                filt = [f for f in cands if f.startswith(src_root + "/")]
+                if len(filt) == 1:
+                    return filt[0]
+
+    if is_code:
+        if not spec.lower().startswith("programming"):
+            return _sanitize_suggest(f"Technology/Programming/{spec}")
+        return _sanitize_suggest(f"Technology/{spec}")
+
+    if hint_src:
+        src_root = hint_src.strip("/").split("/")[0]
+        if src_root in WHITELIST_ROOTS:
+            return _sanitize_suggest(f"{src_root}/{spec}")
+
+    return _sanitize_suggest(spec)
+
+
+def _apply_tree_fixes(all_paths_map, issues, tegs, allow_cross_top=False):
+    """
+    allow_cross_top=False → merge/rename/inconsistent обязаны остаться в одном top-level
+                            (используется авто-валидацией дерева).
+    allow_cross_top=True  → разрешено менять top-level (используется в refine_tree_by_prompt,
+                            чтобы пользователь мог, например, слить Animals/Wildlife
+                            в Nature/Landscape).
+    """
     fixed = dict(all_paths_map)
     applied, skipped = [], []
 
@@ -617,17 +671,32 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
                 n += 1
         return n
 
+    def _collect_folders():
+        s = set()
+        for path in fixed.values():
+            parts = path.split("/")[:-1]
+            for i in range(1, len(parts) + 1):
+                s.add("/".join(parts[:i]))
+        return s
+
     for iss in issues:
         t = iss.get("type")
+        existing = _collect_folders()
 
         if t in ("merge", "rename_folder"):
-            src = (iss.get("from") or "").strip("/")
-            dst = _sanitize_suggest(iss.get("to") or "").strip("/")
-            if not src or not dst or not _valid_folder(dst) or src == dst:
-                skipped.append({"issue": iss, "why": "bad from/to"})
+            raw_src = (iss.get("from") or "").strip("/")
+            raw_dst = (iss.get("to") or "").strip("/")
+            src = _resolve_folder(raw_src, existing, "")
+            dst = _resolve_folder(raw_dst, existing, hint_src=src)
+            if (not src or not _valid_folder(src) or not dst
+                    or not _valid_folder(dst) or src == dst):
+                skipped.append({"issue": iss,
+                                "why": f"bad from/to ({raw_src!r}→{src!r} "
+                                       f"→ {raw_dst!r}→{dst!r})"})
                 continue
-            if not _same_top(src, dst):
-                skipped.append({"issue": iss, "why": "cross top-level"})
+            if not allow_cross_top and not _same_top(src, dst):
+                skipped.append({"issue": iss,
+                                "why": f"cross top-level ({src} → {dst})"})
                 continue
             if dst.startswith(src + "/"):
                 skipped.append({"issue": iss, "why": "dst inside src"})
@@ -639,21 +708,28 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
                 skipped.append({"issue": iss, "why": "нет файлов"})
 
         elif t == "too_specific":
-            target = _sanitize_suggest(iss.get("suggest") or "").strip("/")
+            raw_suggest = iss.get("suggest") or ""
             files = iss.get("files") or []
+            hint = ""
+            if files and files[0] in fixed:
+                hint = "/".join(fixed[files[0]].split("/")[:-1])
+            target = _resolve_folder(raw_suggest, existing, hint_src=hint)
             if not target or not _valid_folder(target):
-                skipped.append({"issue": iss, "why": "bad target"})
+                skipped.append({"issue": iss,
+                                "why": f"bad target ({raw_suggest!r}→{target!r})"})
                 continue
             for fname in files:
                 if fname not in fixed:
                     continue
                 if not _dest_matches_top(fname, target):
-                    skipped.append({"issue": iss, "why": f"bad top {fname}"})
+                    skipped.append({"issue": iss,
+                                    "why": f"bad top {fname} → {target}"})
                     continue
                 current = fixed[fname]
                 is_promotion = current.startswith(target + "/")
                 if not is_promotion and not _path_matches_tags(fname, target, tegs):
-                    skipped.append({"issue": iss, "why": f"no tag match {fname}"})
+                    skipped.append({"issue": iss,
+                                    "why": f"no tag match {fname}"})
                     continue
                 new_path = f"{target}/{fname}"
                 if len(new_path.split("/")) > MAX_PARTS:
@@ -664,14 +740,23 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
 
         elif t == "misplaced_file":
             fname = iss.get("file")
-            target = _sanitize_suggest(iss.get("suggest") or "").strip("/")
-            if fname not in fixed or not target or not _valid_folder(target):
-                skipped.append({"issue": iss, "why": "bad file/target"})
+            raw_suggest = iss.get("suggest") or ""
+            if fname not in fixed:
+                skipped.append({"issue": iss, "why": f"unknown file {fname}"})
+                continue
+            hint = "/".join(fixed[fname].split("/")[:-1])
+            is_code = _is_code_file(fname)
+            target = _resolve_folder(raw_suggest, existing,
+                                     hint_src=hint, is_code=is_code)
+            if not target or not _valid_folder(target):
+                skipped.append({"issue": iss,
+                                "why": f"bad target ({raw_suggest!r}→{target!r})"})
                 continue
             if not _dest_matches_top(fname, target):
-                skipped.append({"issue": iss, "why": "bad top"})
+                skipped.append({"issue": iss,
+                                "why": f"bad top {fname} → {target}"})
                 continue
-            if not _is_code_file(fname) and not _path_matches_tags(fname, target, tegs):
+            if not is_code and not _path_matches_tags(fname, target, tegs):
                 skipped.append({"issue": iss, "why": "no tag match"})
                 continue
             new_path = f"{target}/{fname}"
@@ -683,40 +768,63 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
                 fixed[fname] = new_path
 
         elif t == "inconsistent":
-            target = _sanitize_suggest(iss.get("suggest") or "").strip("/")
-            folders = iss.get("folders") or []
-            if not target or not folders or not _valid_folder(target):
+            raw_suggest = iss.get("suggest") or ""
+            raw_folders = iss.get("folders") or []
+            hint = raw_folders[0] if raw_folders else ""
+            target = _resolve_folder(raw_suggest, existing, hint_src=hint)
+            if not target or not raw_folders or not _valid_folder(target):
                 skipped.append({"issue": iss, "why": "bad target"})
                 continue
-            target_top = target.split("/")[0]
-            if not all(f.strip("/").split("/")[0] == target_top
-                       for f in folders if f.strip("/")):
-                skipped.append({"issue": iss, "why": "cross top-level"})
+            resolved_folders = []
+            for rf in raw_folders:
+                rf_res = _resolve_folder(rf, existing, hint_src=target)
+                if rf_res and _valid_folder(rf_res):
+                    resolved_folders.append(rf_res)
+            if not resolved_folders:
+                skipped.append({"issue": iss, "why": "bad folders"})
                 continue
+            if not allow_cross_top:
+                target_top = target.split("/")[0]
+                if not all(f.split("/")[0] == target_top
+                           for f in resolved_folders):
+                    skipped.append({"issue": iss, "why": "cross top-level"})
+                    continue
             affected = [f for f, p in fixed.items()
-                        if any(p.startswith(fd.strip("/") + "/") for fd in folders)]
+                        if any(p.startswith(fd + "/")
+                               for fd in resolved_folders)]
             if not all(_path_matches_tags(f, target, tegs) for f in affected):
                 skipped.append({"issue": iss, "why": "no tag match"})
                 continue
-            for src in folders:
-                src = src.strip("/")
+            for src in resolved_folders:
                 if src != target and _rename_prefix(src, target):
                     applied.append(f"inconsistent {src}/ → {target}/")
 
-        # ── НОВЫЙ тип: явный перенос списка файлов (для пользовательских доработок) ──
         elif t == "move_files":
-            target = _sanitize_suggest(
-                iss.get("suggest") or iss.get("to") or "").strip("/")
+            raw_target = iss.get("suggest") or iss.get("to") or ""
             files = iss.get("files") or []
-            if not target or not files or not _valid_folder(target):
-                skipped.append({"issue": iss, "why": "bad target/files"})
+            if not files:
+                skipped.append({"issue": iss, "why": "no files"})
+                continue
+            hint = ""
+            for fn in files:
+                if fn in fixed:
+                    hint = "/".join(fixed[fn].split("/")[:-1])
+                    break
+            is_code = any(_is_code_file(fn) for fn in files)
+            target = _resolve_folder(raw_target, existing,
+                                     hint_src=hint, is_code=is_code)
+            if not target or not _valid_folder(target):
+                skipped.append({"issue": iss,
+                                "why": f"bad target ({raw_target!r}→{target!r})"})
                 continue
             for fname in files:
                 if fname not in fixed:
-                    skipped.append({"issue": iss, "why": f"unknown file {fname}"})
+                    skipped.append({"issue": iss,
+                                    "why": f"unknown file {fname}"})
                     continue
                 if not _dest_matches_top(fname, target):
-                    skipped.append({"issue": iss, "why": f"bad top {fname}"})
+                    skipped.append({"issue": iss,
+                                    "why": f"bad top {fname} → {target}"})
                     continue
                 new_path = f"{target}/{fname}"
                 if len(new_path.split("/")) > MAX_PARTS:
@@ -735,7 +843,8 @@ def _apply_tree_fixes(all_paths_map, issues, tegs):
         refined = _refine_programming_paths(fixed, silent=True)
         if refined:
             applied.append(f"refine: {refined}")
-            ok2, err2 = validate_paths(list(fixed.values()), set(tegs.keys()), tegs)
+            ok2, err2 = validate_paths(list(fixed.values()),
+                                       set(tegs.keys()), tegs)
             if not ok2:
                 return dict(all_paths_map), [], [{"why": f"rollback: {err2}"}]
 
@@ -791,7 +900,8 @@ def _tree_validation_staged(client, model, structure_prompt, files_prompt,
         print(f"    ✗ проблем: {len(all_file_issues)}")
         for iss in all_file_issues[:10]:
             print(f"      · {iss.get('type')}: {iss.get('reason', '')}")
-        fixed_map, applied, _ = _apply_tree_fixes(all_paths_map, all_file_issues, tegs)
+        fixed_map, applied, _ = _apply_tree_fixes(all_paths_map,
+                                                   all_file_issues, tegs)
         if applied:
             print(f"    ✓ применено: {len(applied)}")
             for line in applied[:10]:
@@ -867,7 +977,8 @@ def Teg_analyse(directory: str,
     base = PROMPTS_DIR
 
     if not folder_context and directory:
-        folder_context = os.path.basename(os.path.normpath(os.path.abspath(directory)))
+        folder_context = os.path.basename(
+            os.path.normpath(os.path.abspath(directory)))
 
     sorter_prompt    = (base / "teg_analyse_prompt.txt").read_text(encoding="utf-8")
     validator_prompt = (base / "validate_paths_prompt.txt").read_text(encoding="utf-8")
@@ -1044,9 +1155,9 @@ def refine_tree_by_prompt(directory: str,
             "деревом и инструкцией пользователя. Верни JSON-объект "
             '{"ok": bool, "issues": [...]} с операциями '
             "(merge, rename_folder, misplaced_file, inconsistent, move_files).\n"
-            "Первый сегмент пути — из whitelist (Animals, Art, ..., Technology, Other, Unsorted). "
-            "PascalCase, без пробелов, ≤5 уровней. Имена файлов не меняй. "
-            "Код (.c/.cpp/.py) — Technology/Programming/...\n"
+            "Первый сегмент пути — из whitelist (Animals, Art, ..., Technology, "
+            "Other, Unsorted). PascalCase, без пробелов, ≤5 уровней. "
+            "Имена файлов не меняй. Код (.c/.cpp/.py) — Technology/Programming/...\n"
             "Верни только JSON."
         )
 
@@ -1115,12 +1226,6 @@ def refine_tree_by_prompt(directory: str,
     if not isinstance(issues, list):
         issues = []
 
-    if parsed.get("ok") is True and not issues:
-        return {"ok": True, "before": list(before_map.values()),
-                "after": list(before_map.values()),
-                "changes": [], "applied": [], "skipped": [],
-                "error": None, "note": parsed.get("note", "")}
-
     if not issues:
         return {"ok": True, "before": list(before_map.values()),
                 "after": list(before_map.values()),
@@ -1135,12 +1240,13 @@ def refine_tree_by_prompt(directory: str,
     print(f"[refine] raw issues: {len(issues)}, allowed: {len(clean)}",
           flush=True)
 
-    # Для refine теги-валидацию отключаем: пользователь сам решает,
-    # что и куда переносить. Формат (whitelist, код→Programming, глубина) —
-    # всё ещё проверяется внутри _apply_tree_fixes.
+    # Для refine пользователь сам решает, что и куда переносить.
+    # Формат (whitelist, код→Programming, глубина) — всё ещё проверяется
+    # внутри _apply_tree_fixes. Tag-проверки отключаются пустыми тегами,
+    # а смена top-level разрешается через allow_cross_top=True.
     tegs_for_validation = {fname: [] for fname in before_map.keys()}
     fixed_map, applied, skipped = _apply_tree_fixes(
-        before_map, clean, tegs_for_validation)
+        before_map, clean, tegs_for_validation, allow_cross_top=True)
 
     changes = []
     for fname, old_path in before_map.items():
@@ -1148,17 +1254,28 @@ def refine_tree_by_prompt(directory: str,
         if new_path != old_path:
             changes.append({"file": fname, "from": old_path, "to": new_path})
 
+    note = parsed.get("note", "") or ""
+    if clean and not applied:
+        note = (note + " | " if note else "") + (
+            f"Ни одна из {len(clean)} операций не применилась — "
+            "см. skipped.")
+    elif skipped and applied:
+        note = (note + " | " if note else "") + (
+            f"Применено {len(applied)} операций, пропущено {len(skipped)}.")
+
     # Backup старого new_paths.json → new_paths.before_refine.json
-    try:
-        np = base / "new_paths.json"
-        if np.exists():
-            backup = base / "new_paths.before_refine.json"
-            backup.write_text(np.read_text(encoding="utf-8"), encoding="utf-8")
-        _safe_dump(np, list(fixed_map.values()))
-        print(f"[refine] new_paths.json updated: {len(changes)} changes",
-              flush=True)
-    except Exception as e:
-        print(f"[refine] warn save: {e}", flush=True)
+    if changes:
+        try:
+            np = base / "new_paths.json"
+            if np.exists():
+                backup = base / "new_paths.before_refine.json"
+                backup.write_text(np.read_text(encoding="utf-8"),
+                                  encoding="utf-8")
+            _safe_dump(np, list(fixed_map.values()))
+            print(f"[refine] new_paths.json updated: {len(changes)} changes",
+                  flush=True)
+        except Exception as e:
+            print(f"[refine] warn save: {e}", flush=True)
 
     return {"ok": True,
             "before": list(before_map.values()),
@@ -1167,7 +1284,7 @@ def refine_tree_by_prompt(directory: str,
             "applied": applied,
             "skipped": skipped,
             "error": None,
-            "note": parsed.get("note", "")}
+            "note": note}
 
 
 if __name__ == "__main__":

@@ -4,59 +4,81 @@
 
 ━━━ ФОРМАТ ОПЕРАЦИЙ (issues) ━━━
 
-  1) {"type": "merge", "from": "A/B", "to": "C/D"}
-     перенести все файлы из A/B в C/D (A/B может остаться пустой)
+  1) {"type": "merge",
+      "from": "Technology/Programming/Algorithms/Math",
+      "to":   "Technology/Programming/Algorithms"}
+     перенести все файлы из from в to
 
-  2) {"type": "rename_folder", "from": "A/B", "to": "A/C"}
-     переименовать A/B → A/C (если C не существует — то же, что merge)
+  2) {"type": "rename_folder",
+      "from": "Nature/AutumnScene",
+      "to":   "Nature/Autumn"}
+     переименовать from → to
 
-  3) {"type": "misplaced_file", "file": "x.txt", "suggest": "Food/FastFood"}
-     перенести один файл в другую категорию
+  3) {"type": "misplaced_file",
+      "file":    "x.txt",
+      "suggest": "Food/FastFood"}
+     перенести один файл в категорию
 
-  4) {"type": "move_files", "files": ["a.h", "b.h"], "to": "Technology/Programming/C"}
-     перенести указанные файлы (по именам) в категорию
+  4) {"type": "move_files",
+      "files": ["a.h", "b.h"],
+      "to":    "Technology/Programming/C"}
+     перенести перечисленные файлы в категорию
 
-  5) {"type": "inconsistent", "folders": ["Tech/A", "Tech/B"], "suggest": "Tech/C"}
+  5) {"type": "inconsistent",
+      "folders": ["Technology/A", "Technology/B"],
+      "suggest": "Technology/C"}
      объединить несколько папок в одну
 
 ━━━ ЖЁСТКИЕ ПРАВИЛА ━━━
 
-- Первый сегмент каждой папки — из whitelist:
+- Первый сегмент КАЖДОЙ папки в from/to/suggest/folders — из whitelist:
   Animals, Art, Business, Construction, Culture, Documents, Education,
   Entertainment, Food, Games, Geography, Health, History, Language,
   Literature, Media, Nature, People, Politics, Science, Technology,
   Travel, Urban, Vehicles, Work, Other, Unsorted.
+
+- ВСЕГДА возвращай ПОЛНЫЕ пути папок (от whitelist-корня), не короткие имена:
+    ✓ "from": "Technology/Programming/Algorithms/Math"
+    ✗ "from": "Algorithms/Math"   ← потеряется контекст
+    ✓ "to": "Technology/Programming/Algorithms"
+    ✗ "to": "Algorithms"
+
 - Имена папок: PascalCase, только A–Z, a–z, 0–9, _. Пробелы запрещены.
 - Максимум 5 уровней папок (6 сегментов пути включая имя файла).
-- Имена файлов НЕ меняй. Регистр, пробелы и скобки сохраняй как есть.
+- Имена файлов НЕ меняй. Регистр, пробелы и скобки — как во входе.
 - Код (.c/.cpp/.py) — ВСЕГДА Technology/Programming/<тема>/ или Technology/Programming/<Lang>/.
-- Не создавай новых имён файлов, не удаляй существующих.
-- Только те операции, которые нужны для выполнения инструкции. Не придумывай лишнего.
-- ВАЖНО: используй имена папок и файлов ИЗ ВХОДА (не придумывай папок, которых там нет,
-  кроме случаев, когда пользователь явно просит создать/переименовать).
-- Если пользователь просит что-то, что уже так и есть — issues = [].
-- Если инструкция непонятна или невыполнима — issues = [], ok = true, в `note` объясни.
+- Используй только те папки и файлы, которые есть во входе (или которые
+  появляются в результате других операций этого же ответа).
+- Только те операции, которые нужны для выполнения инструкции.
+- Если пользователь просит то, что уже так и есть — issues = [].
+- Если инструкция непонятна/невыполнима — issues = [], ok = true, в `note` объясни.
 
-━━━ ВХОД ━━━
-{
-  "files": {"filename.ext": "Current/Path/filename.ext", ...},
-  "instruction": "инструкция пользователя"
+━━━ ПРИМЕР ━━━
+
+instruction: "объедини Algorithms/Math в Algorithms"
+files: {
+  "1.c": "Technology/Programming/Algorithms/Math/1.c",
+  "2.c": "Technology/Programming/Algorithms/Math/2.c",
+  "3.c": "Technology/Programming/Algorithms/Sorting/3.c"
 }
-
-━━━ ВЫХОД ━━━
+→
 {
   "ok": false,
   "issues": [
-    {"type": "merge", "from": "Technology/Programming/Algorithms/Math",
-     "to": "Technology/Programming/Algorithms",
-     "reason": "пользователь просит объединить Math в Algorithms"},
-    {"type": "rename_folder", "from": "Nature/AutumnScene",
-     "to": "Nature/Autumn", "reason": "упростить имя"}
+    {
+      "type": "merge",
+      "from": "Technology/Programming/Algorithms/Math",
+      "to": "Technology/Programming/Algorithms",
+      "reason": "пользователь просит объединить Math в Algorithms"
+    }
   ],
   "note": ""
 }
 
+━━━ ВЫХОД ━━━
+{ "ok": false, "issues": [...], "note": "" }
+
 Если всё уже так, как просит пользователь:
 { "ok": true, "issues": [], "note": "" }
 
-Верни только JSON-объект. Никакого текста до или после.
+Верни только JSON. Никакого текста до или после.

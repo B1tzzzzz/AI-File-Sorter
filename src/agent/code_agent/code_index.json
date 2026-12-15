@@ -934,11 +934,10 @@
   ],
   "znako_chered.cpp": [
     "c++",
-    "fenwick tree",
-    "array algorithm",
-    "data structures",
-    "prefix sums",
+    "segment tree",
     "dynamic programming",
+    "array algorithm",
+    "math",
     "number theory",
     "sport programming"
   ],
@@ -958,7 +957,7 @@
     "array algorithm",
     "data structures",
     "binary search",
-    "sorting algorithm"
+    "sport programming"
   ],
   "DO_adecvat.cpp": [
     "c++",
@@ -971,9 +970,9 @@
   "DO_mass.cpp": [
     "c++",
     "fenwick tree",
-    "dynamic programming",
     "array algorithm",
     "data structures",
+    "dynamic programming",
     "number theory",
     "sport programming"
   ],
@@ -982,16 +981,15 @@
     "segment tree",
     "array algorithm",
     "data structures",
-    "binary search",
-    "sorting algorithm"
+    "binary search"
   ],
   "DO_mass_sum.cpp": [
     "c++",
     "segment tree",
     "array algorithm",
     "data structures",
-    "number theory",
-    "sport programming"
+    "inputoutput operations",
+    "sorting algorithm"
   ],
   "DO_sum.cpp": [
     "c++",
@@ -1007,40 +1005,37 @@
     "segment tree",
     "array algorithm",
     "data structures",
-    "string algorithm"
+    "string algorithm",
+    "sport programming"
   ],
   "POCKET_RICK.cpp": [
     "c++",
     "segment tree",
     "array algorithm",
     "data structures",
-    "binary search",
     "sport programming"
   ],
   "XOR.cpp": [
     "c++",
     "segment tree",
     "array algorithm",
-    "data structures",
-    "bitwise operations",
-    "update query",
-    "range query"
+    "data structures"
   ],
   "all_NVP.cpp": [
     "c++",
-    "segmenttree",
-    "arrayalgorithm",
-    "sortingalgorithm",
-    "numbertheory",
-    "datastructures"
+    "segment tree",
+    "array algorithm",
+    "sorting algorithm",
+    "number theory",
+    "sport programming"
   ],
   "arithmetic_mean.cpp": [
     "c++",
     "segment tree",
     "array algorithm",
     "data structures",
-    "number theory",
-    "dynamic programming"
+    "dynamic programming",
+    "number theory"
   ],
   "circle_RMQ.cpp": [
     "c++",
@@ -1048,52 +1043,51 @@
     "segment tree",
     "array algorithm",
     "data structures",
+    "sorting algorithm",
     "binary search",
-    "math",
-    "dynamic programming",
-    "graph theory",
-    "sport programming"
+    "dynamic programming"
   ],
   "closest_biggir.cpp": [
     "c++",
     "segment tree",
     "array algorithm",
     "data structures",
-    "binary search",
-    "dynamic programming"
+    "dynamic programming",
+    "number theory"
   ],
   "gcd_otr.cpp": [
     "c++",
     "segment tree",
-    "array algorithm",
-    "data structures",
+    "dynamic programming",
     "number theory",
-    "range update",
-    "range query"
+    "array algorithm"
   ],
   "inversion_count.cpp": [
     "c++",
-    "array algorithm",
-    "sorting algorithm",
-    "binary indexed tree",
-    "data structures",
-    "math"
+    "sortingalgorithm",
+    "arrayalgorithm",
+    "datastructures",
+    "numbertheory",
+    "sportprogramming"
   ],
   "loki.cpp": [
     "c++",
     "segment tree",
+    "2d segment tree",
     "binary search",
     "array algorithm",
     "data structures",
-    "graph theory"
+    "graph theory",
+    "sport programming"
   ],
   "mergeTree.cpp": [
     "c++",
-    "segment tree",
-    "array algorithm",
+    "merge tree algorithm",
     "binary search",
+    "sorting algorithm",
+    "array algorithm",
     "data structures",
-    "sorting algorithm"
+    "number theory"
   ],
   "okna.cpp": [
     "c++",
@@ -1101,7 +1095,7 @@
     "array algorithm",
     "data structures",
     "sorting algorithm",
-    "math"
+    "array"
   ],
   "summa_prost.cpp": [
     "c++",
@@ -1114,27 +1108,28 @@
   "tetris.cpp": [
     "c++",
     "implicit segment tree",
-    "segment tree",
+    "binary search",
+    "array algorithm",
     "data structures",
-    "string algorithm",
-    "array algorithm"
+    "string algorithm"
   ],
   "vika_otr.cpp": [
     "c++",
     "segment tree",
-    "2d segment tree",
     "array algorithm",
     "data structures",
-    "binary search",
-    "math"
+    "sorting algorithm",
+    "number theory",
+    "geometry"
   ],
   "vika_otr_2.cpp": [
     "c++",
     "segment tree",
-    "binary search",
+    "sorting algorithm",
     "array algorithm",
-    "data structures",
-    "graph theory"
+    "math",
+    "geometry",
+    "data structures"
   ],
   "zeros.cpp": [
     "c++",
