@@ -2,15 +2,21 @@ import ollama
 import json
 import os
 import tempfile
+from pathlib import Path
 from PIL import Image
-from typing import TypedDict, List
-from langgraph.graph import StateGraph, START, END
 
+# ─────────────────────────────────────────────────────────────
+#  Agent-owned files (results scratch) live HERE — the module's
+#  own directory.  The target folder the user is sorting is never
+#  touched by this module except for reading the files it is given.
+# ─────────────────────────────────────────────────────────────
+IMAGE_AGENT_DIR = Path(__file__).resolve().parent
+RESULTS_FILE_NAME = "results.json"
 
-class AgentState(TypedDict):
-    file_path: str
-    filename: str
-    tags: List[str]
+# NOTE: extension filtering is NOT done here.
+# The orchestrator (graph.py: AGENT_EXTENSIONS["image_agent"]) decides
+# which files reach `image_agent()`.  This module only analyzes what it
+# is given.
 
 
 def prepare_image_for_vlm(file_path: str, max_size: tuple = (1024, 1024)) -> str:
@@ -32,17 +38,17 @@ def prepare_image_for_vlm(file_path: str, max_size: tuple = (1024, 1024)) -> str
         return file_path
 
 
-def analyze_image_node(state: AgentState):
-    print(f"[Node: Analyze] Analyzing {state['filename']}...")
+def analyze_image(file_path: str, filename: str) -> list:
+    print(f"[Agent] Analyzing {filename}...")
 
     prompt = f"""
     Analyze the image. Return the answer STRICTLY in JSON format.
-    Filename: {state['filename']}
+    Filename: {filename}
     Extract 3-5 key tags. ALL TAGS MUST BE IN ENGLISH.
-    Example: {{"filename": "{state['filename']}", "tags": ["owl", "nature", "bird"]}}
+    Example: {{"filename": "{filename}", "tags": ["owl", "nature", "bird"]}}
     """
 
-    temp_image_path = prepare_image_for_vlm(state['file_path'])
+    temp_image_path = prepare_image_for_vlm(file_path)
 
     try:
         response = ollama.chat(
@@ -57,58 +63,123 @@ def analyze_image_node(state: AgentState):
         )
         result_dict = json.loads(response['message']['content'])
         clean_tags = [tag.strip().lower() for tag in result_dict.get("tags", [])]
-        return {"tags": clean_tags}
+        return clean_tags
 
     except Exception as e:
-        print(f"Error in node for {state['filename']}: {e}")
-        return {"tags": ["error"]}
+        print(f"Error in agent for {filename}: {e}")
+        return ["error"]
 
     finally:
-        if temp_image_path != state['file_path'] and os.path.exists(temp_image_path):
+        if temp_image_path != file_path and os.path.exists(temp_image_path):
             os.remove(temp_image_path)
 
 
-workflow = StateGraph(AgentState)
-workflow.add_node("analyze", analyze_image_node)
-workflow.add_edge(START, "analyze")
-workflow.add_edge("analyze", END)
-image_agent_app = workflow.compile()
+# ─────────────────────────────────────────────────────────────
+#  Results persistence (module dir, not CWD, not target folder)
+# ─────────────────────────────────────────────────────────────
+def load_results() -> dict:
+    path = IMAGE_AGENT_DIR / RESULTS_FILE_NAME
+    if path.exists():
+        try:
+            with open(path, 'r', encoding='utf-8') as f:
+                return json.load(f)
+        except Exception:
+            return {}
+    return {}
 
 
-def process_folder(folder_path: str):
-    final_result = {}
-    valid_extensions = ('.jpg', '.jpeg', '.png', '.webp', '.bmp')
-
-    files = os.listdir(folder_path)
-
-    for filename in files:
-        if filename.lower().endswith(valid_extensions):
-            full_path = os.path.join(folder_path, filename)
-
-            initial_state = {
-                "file_path": full_path,
-                "filename": filename,
-                "tags": []
-            }
-
-            final_state = image_agent_app.invoke(initial_state)
-
-            final_result[final_state['filename']] = final_state['tags']
-
-    json_output = json.dumps(final_result, indent=4, ensure_ascii=False)
-
-    with open("results.json", "w", encoding="utf-8") as f:
-        f.write(json_output)
-
-    return json_output
+def save_results(data: dict) -> None:
+    path = IMAGE_AGENT_DIR / RESULTS_FILE_NAME
+    try:
+        with open(path, 'w', encoding='utf-8') as f:
+            json.dump(data, f, indent=4, ensure_ascii=False)
+    except Exception as e:
+        print(f"  [warn] failed to save results: {e}")
 
 
+# ─────────────────────────────────────────────────────────────
+#  Public API — the orchestrator calls this
+# ─────────────────────────────────────────────────────────────
+def image_agent(files: list[str]) -> dict[str, list[str]]:
+    """
+    Analyze the given image files and return their tags.
+
+    Parameters
+    ----------
+    files : list[str]
+        Paths (absolute or relative) to image files.  Extension
+        filtering is the caller's responsibility — the orchestrator
+        uses ``graph.AGENT_EXTENSIONS["image_agent"]`` to build this
+        list.
+
+    Returns
+    -------
+    dict[str, list[str]]
+        ``{basename: [tag1, tag2, ...]}`` for every file that was
+        successfully analyzed.  Unreadable / VLM-error files are
+        silently skipped.
+
+    Side effects
+    ------------
+    Writes ``results.json`` into ``IMAGE_AGENT_DIR`` (the module's own
+    directory).  Never touches the target folder.
+    """
+    if not files:
+        return {}
+
+    results = load_results()
+    output: dict[str, list[str]] = {}
+
+    for file_path in files:
+        filename = os.path.basename(file_path)
+        tags = analyze_image(file_path, filename)
+
+        # VLM error or empty result → skip; the orchestrator's node will
+        # fill in a ["image"] fallback tag for missing files.
+        if not tags or (len(tags) == 1 and tags[0] == "error"):
+            continue
+
+        output[filename] = tags
+        results[filename] = tags
+        save_results(results)          # incremental save, crash-safe
+
+    return output
+
+
+# ─────────────────────────────────────────────────────────────
+#  CLI entry point — scans a folder and analyzes every file whose
+#  extension is in the list below.  For the orchestrator use-case
+#  the scan is done by graph.py, not here.
+# ─────────────────────────────────────────────────────────────
 if __name__ == "__main__":
-    test_folder = r"C:\Users\Матвей\Documents\GitHub\AI-File-Sorter\src\agent\image_agent\test_images"
+    import sys
 
-    print("Starting folder processing via LangGraph...")
-    final_json = process_folder(test_folder)
+    if len(sys.argv) < 2:
+        # Fallback: use ./test_images next to this module
+        folder = IMAGE_AGENT_DIR / "test_images"
+        folder.mkdir(exist_ok=True)
+        print(f"No folder given, using {folder}")
+    else:
+        folder = sys.argv[1]
+        if not os.path.isdir(folder):
+            print(f"ERROR: not a directory: {folder}")
+            sys.exit(1)
 
-    print("\n--- FINAL JSON FOR ORCHESTRATOR ---")
-    print(final_json)
-    print("\n[Success] Result saved to results.json!")
+    exts = ('.jpg', '.jpeg', '.png', '.webp', '.bmp',
+            '.raw', '.tiff', '.gif')       # standalone CLI list
+    files = [
+        os.path.join(folder, f)
+        for f in os.listdir(folder)
+        if f.lower().endswith(exts)
+    ]
+
+    if not files:
+        print(f"No images found in {folder}")
+        sys.exit(0)
+
+    print(f"Found {len(files)} image(s) in {folder}")
+    print(f"Results will be saved to: {IMAGE_AGENT_DIR / RESULTS_FILE_NAME}\n")
+
+    result = image_agent(files)
+    print(f"\nAnalyzed: {len(result)}/{len(files)}")
+    print(json.dumps(result, indent=4, ensure_ascii=False))

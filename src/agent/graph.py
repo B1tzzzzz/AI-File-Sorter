@@ -39,8 +39,8 @@ load_dotenv()
 
 try:
     from src.agent.text_agent.text_agent import process_text_folder
-    from src.agent.image_agent.agent_graph import process_folder
-    from src.agent.code_agent.code_agent import code_agent          # ← direct import
+    from src.agent.image_agent.agent_graph import image_agent        # ← было: process_folder
+    from src.agent.code_agent.code_agent import code_agent
     from src.agent.directory_agent.Teg_analyser import Teg_analyse
 
     AGENTS_LOADED = True
@@ -50,8 +50,8 @@ except ImportError as exc:
     IMPORT_ERROR = exc
 
     def process_text_folder(_directory):        return "{}"
-    def process_folder(_directory):             return "{}"
-    def code_agent(_files):                     return {}          # ← new stub
+    def image_agent(_files):                    return {}                # ← новый stub
+    def code_agent(_files):                     return {}
     def Teg_analyse(_directory):                return []
 
 
@@ -157,21 +157,6 @@ def call_text_agent(directory: str, wanted_files: list[str]) -> dict[str, list[s
     """
     try:
         raw_str = process_text_folder(directory)
-        data = json.loads(raw_str)
-        if not isinstance(data, dict):
-            return {}
-        return {f: data[f] for f in wanted_files if f in data and isinstance(data[f], list)}
-    except Exception:
-        return {}
-
-
-def call_image_agent(directory: str, wanted_files: list[str]) -> dict[str, list[str]]:
-    """
-    Your `process_folder(folder)` (agent_graph.py) scans the whole folder
-    and returns a JSON string.  Parse + filter.
-    """
-    try:
-        raw_str = process_folder(directory)
         data = json.loads(raw_str)
         if not isinstance(data, dict):
             return {}
@@ -378,11 +363,17 @@ def image_agent_node(state):
     if not files:
         return {"image_tags": {}, "image_attempts": attempt, "image_done": True}
 
-    raw = call_image_agent(state["directory"], files)
+    full_paths = [os.path.join(state["directory"], f) for f in files]
+    try:
+        raw = image_agent(full_paths)
+    except Exception:
+        raw = {}
 
     if not raw:
         return {"image_attempts": attempt, "image_done": False}
 
+    # Fallback для файлов, которые image_agent пропустил
+    # (нечитаемо / VLM вернул ошибку)
     result = {f: ["image"] for f in files}
     for f, tags in raw.items():
         if f in result and _tags_look_valid(tags):
