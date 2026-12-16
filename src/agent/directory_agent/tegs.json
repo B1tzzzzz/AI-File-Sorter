@@ -11,7 +11,7 @@
     "fenwick tree",
     "array algorithm",
     "data structures",
-    "dynamic programming",
+    "binary indexed tree",
     "sport programming"
   ],
   "DO_mass.cpp": [
@@ -80,27 +80,29 @@
   ],
   "arithmetic_mean.cpp": [
     "c++",
-    "fenwick tree",
+    "segment tree",
     "array algorithm",
     "data structures",
-    "dynamic programming",
-    "number theory"
+    "dynamic programming"
   ],
   "circle_RMQ.cpp": [
     "c++",
     "fenwick tree",
     "array algorithm",
     "data structures",
+    "sorting algorithm",
     "binary search",
-    "sorting algorithm"
+    "dynamic programming",
+    "string algorithm",
+    "sport programming"
   ],
   "closest_biggir.cpp": [
     "c++",
-    "segment tree",
+    "fenwick tree",
     "array algorithm",
     "data structures",
     "binary search",
-    "dynamic programming"
+    "sorting algorithm"
   ],
   "gcd_otr.cpp": [
     "c++",
@@ -115,8 +117,7 @@
     "mergesort",
     "arrayalgorithm",
     "sortingalgorithm",
-    "datastructures",
-    "math"
+    "datastructures"
   ],
   "loki.cpp": [
     "c++",
@@ -147,7 +148,7 @@
     "array algorithm",
     "binary operation",
     "modular arithmetic",
-    "prefix sum",
+    "segment tree",
     "sport programming"
   ],
   "tetris.cpp": [
@@ -161,10 +162,10 @@
   "vika_otr.cpp": [
     "c++",
     "segment tree",
+    "fenwick tree",
     "array algorithm",
     "data structures",
-    "math",
-    "geometry"
+    "math"
   ],
   "vika_otr_2.cpp": [
     "c++",
