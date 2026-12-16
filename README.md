@@ -1,117 +1,79 @@
-# AI-File-Sorter!
-# File Sorter Agent 🤖📂
+# AI-FILE-SORTER
 
-A **LangGraph** chatbot powered by a **local Qwen 2.5:7B** model (via
-**ChatOllama**) that describes its ability to sort files in a chosen directory.
-The agent is fully debuggable in **LangGraph Studio** and traced with
-**LangSmith**.
+Графическое приложение для автоматической сортировки файлов по содержимому
+с помощью локальных LLM-агентов (Qwen 2.5:7B через Ollama).
 
----
-
-## ✨ Features
-
-| Feature | Detail |
-|---|---|
-| **General purpose** | Sorts files in a user-selected directory |
-| **File types** | Text (`.txt`, `.docx`), Scripts (`.cpp`, `.c`, `.py`), Images (`.png`, `.jpeg`, `.bpm`) |
-| **Rename option** | Renames by default; keeps names if a specific flag is added |
-| **Rollback** | Supports rollback of previous changes |
-| **Off-topic guard** | Replies with the exact fallback sentence for any unrelated question |
-| **Local LLM** | Qwen 2.5:7B served by Ollama — no cloud inference cost |
-| **Observability** | LangSmith tracing + LangGraph Studio visual debugging |
+Проект команды №31: Москалец Матвей (оркестратор, метрики), Федорчук Андрей
+(агент кода), Заскалько Григорий (агент директорий, GUI), Лачихин Глеб
+(текстовый агент), Севян Арман (агент изображений).
 
 ---
 
-## 🚀 Quick Start
+## ✨ Что умеет
 
-### Prerequisites
+- **Сортировка по смыслу, а не по имени файла.** Локальная модель читает
+  содержимое и раскладывает файлы по папкам.
+- **Три типа данных:** текст (`.txt`, `.md`, `.csv`, `.log` и др.),
+  исходный код (`.c`, `.cpp`, `.py`), изображения (`.jpg`, `.png`, `.webp`).
+- **Семантический анализ кода** — распознаёт конкретные алгоритмы
+  (`aho-corasick`, `fenwick tree`, `sorting algorithm` и т.д.), а не
+  «работу с массивами».
+- **Локальный инференс** — данные не покидают компьютер, не нужны API-ключи
+  и облачные сервисы.
+- **Графический интерфейс** — выбор папки, предпросмотр, живой журнал,
+  таблица плана, доработка дерева промптом, диагностика окружения.
+- **Предпочтения пользователя** — можно написать, например,
+  «не создавай Other», «объедини Algorithms/Math в Algorithms»,
+  и модель учтёт это при раскладке.
+- **Доработка готового плана** — после генерации можно попросить
+  «убери пустую папку Sets» или «перенеси все .h в C» — без повторного
+  запуска агентов тегирования.
+- **Откат изменений** — файлы возвращаются в исходное состояние по backup.
 
-1. **Python ≥ 3.12**
-2. **[uv](https://docs.astral.sh/uv/)** — fast Python package manager
-3. **[Ollama](https://ollama.com/)** — running locally with the model pulled
-4. **LangSmith API key** — free account at [smith.langchain.com](https://smith.langchain.com)
+---
 
-### Step 1 — Install uv
+## 🚀 Быстрый старт
 
-```bash
-# macOS / Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh
+### Требования
 
-# Windows (PowerShell)
+1. **Windows 10/11** (проект ориентирован на Windows).
+2. **Python 3.12** — установщик `uv` поставит его сам.
+3. **[uv](https://docs.astral.sh/uv/)** — менеджер пакетов Python.
+4. **[Ollama](https://ollama.com/)** — локальный сервер инференса.
+5. **~7 ГБ на диске** — для моделей `qwen2.5:7b` и `qwen2.5vl:7b`.
+
+### Вариант 1: автоматическая установка (рекомендуется)
+
+1. Скачайте репозиторий (или `git clone`).
+2. Запустите **`install.bat`** из корня проекта двойным кликом.
+   Скрипт сам:
+   - установит `uv` и Python 3.12 (если их нет);
+   - выполнит `uv sync`;
+   - скачает и установит Ollama;
+   - поднимет сервер Ollama и скачает модели;
+   - создаст `app.ico` и ярлык **AI File Sorter** на рабочем столе.
+3. На вопрос «Запустить AI File Sorter сейчас?» ответьте `Y` — или
+   в следующий раз просто кликайте по ярлыку.
+
+> ⚠️ `install.bat` требует активного интернета и прав на установку
+> (может запросить UAC). Все действия логируются в `install.log`.
+
+### Вариант 2: вручную
+
+```powershell
+# 1. Установить uv (если ещё нет)
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"
-```
 
-### Step 2 — Clone & install
-
-```bash
-git clone https://github.com/<your-username>/file-sorter-agent.git
-cd file-sorter-agent
+# 2. В корне проекта
 uv sync
-```
+uv add ollama          # если модуль ollama не подтянулся
 
-### Step 3 — Pull the model
+# 3. Запустить Ollama (в отдельном окне)
+ollama serve
 
-```bash
+# 4. Скачать модели
 ollama pull qwen2.5:7b
-```
+ollama pull qwen2.5vl:7b
 
-Make sure the Ollama server is running (`ollama serve`).
-
-### Step 4 — Configure environment
-
-```bash
-cp .env.example .env
-# Edit .env and paste your LangSmith API key
-```
-
-### Step 5 — Launch LangGraph Studio
-
-```bash
-uv run langgraph dev
-```
-
-Open the URL printed in the terminal (usually `http://127.0.0.1:2024`) and
-select the **file_sorter_agent** graph.
-
----
-
-## 🧪 Example Interactions
-
-| User says | Agent replies |
-|---|---|
-| *"What do you do?"* | *"I am an AI agent that can sort your files in the selected directory."* |
-| *"What file types can you sort?"* | Lists the three categories. |
-| *"Do you rename files?"* | *"By default I rename files in the directory. I can keep the names if you add the specific flag."* |
-| *"Can you undo?"* | *"I can rollback previous changes. if you don't like it."* |
-| *"What's the weather?"* | *"I can't answer on your question. However, you can give me the path to the directory and i will sort the files in it!"* |
-
----
-
-## 🛠 Development
-
-### Run locally (without Studio)
-
-```python
-from src.agent.graph import graph
-
-result = graph.invoke({"messages": [("user", "What do you do?")]})
-print(result["messages"][-1].content)
-```
-
-### Enable LangSmith tracing
-
-Ensure the following variables are set in `.env`:
-
-```bash
-LANGSMITH_TRACING=true
-LANGSMITH_API_KEY=lsv2_pt_...
-LANGSMITH_PROJECT=file-sorter-agent
-```
-
-Every invocation will then appear in your LangSmith dashboard.
-
----
-
-## 📄 License
-
-MIT
+# 5. Запустить GUI
+uv run python gui.py
