@@ -1,7 +1,7 @@
 {
   "path": "C:/Users/MSI/Documents/cpp/DO",
-  "prefs": "",
-  "refine": "убери папку testing и разбей папку algorithms на несколько по типу задач",
+  "prefs": "Отдели учебные задачи в отдельную папку",
+  "refine": "удали папку Sets",
   "mode": "real",
-  "geometry": "1536x801+-163+52"
+  "geometry": "1536x801+-128+17"
 }

@@ -244,11 +244,6 @@ def _folder_context(directory: str) -> str:
 
 
 def _strip_self_folder(parts: list[str], folder_ctx: str) -> list[str]:
-    """
-    Защита: если LLM вернул путь, начинающийся с имени корневой папки
-    (например, target_dir='cpp', path='cpp/Technology/...' или 'cpp/x.txt'),
-    срезаем этот сегмент.
-    """
     if not folder_ctx or not parts:
         return parts
     if parts[0].lower() == folder_ctx.lower():
@@ -319,7 +314,6 @@ def call_directory_agent(combined_tags: dict[str, list[str]],
 
     folder_ctx = _folder_context(directory)
 
-    # Пробуем новый API (Teg_analyse с folder_context), затем старый.
     paths = None
     try:
         paths = Teg_analyse(directory, preferences, folder_ctx)

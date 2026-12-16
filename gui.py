@@ -1,8 +1,5 @@
 """
 gui.py — Графический интерфейс для AI File Sorter (Tkinter, stdlib only).
-
-Запуск из корня проекта:
-    uv run python gui.py
 """
 import os
 import sys
@@ -38,6 +35,14 @@ DIRECTORY_AGENT_DIR = Path(
 
 SETTINGS_FILE = PROJECT_ROOT / "gui_settings.json"
 
+WHITELIST_ROOTS = {
+    "Animals", "Art", "Business", "Construction", "Culture", "Documents",
+    "Education", "Entertainment", "Food", "Games", "Geography", "Health",
+    "History", "Language", "Literature", "Media", "Nature", "People",
+    "Politics", "Science", "Technology", "Travel", "Urban", "Vehicles",
+    "Work", "Other", "Unsorted",
+}
+
 PREF_PLACEHOLDER = (
     "Например: не создавай Other; .h-файлы клади рядом с .c; "
     "объедини Algorithms/Math в Algorithms; всё про животных — в Animals/…"
@@ -46,9 +51,46 @@ REFINE_PLACEHOLDER = (
     "Опишите, что изменить в готовом плане. Например: "
     "«объедини Algorithms/Math и Algorithms/BinarySearch в Algorithms»; "
     "«переименуй Nature/AutumnScene → Nature/Autumn»; "
-    "«перенеси все .h-файлы в Technology/Programming/C»"
+    "«перенеси все .h-файлы в Technology/Programming/C»; "
+    "«убери пустую папку Sets»"
 )
 PATH_PLACEHOLDER = "Выберите папку или вставьте путь…"
+
+
+# ─────────────────────────────────────────────────────────────
+#  Локальные файловые утилиты (не зависим от graph.py)
+# ─────────────────────────────────────────────────────────────
+def _long(path: str) -> str:
+    if os.name != "nt":
+        return path
+    p = os.path.abspath(path)
+    if len(p) < 240 or p.startswith("\\\\?\\"):
+        return p
+    return "\\\\?\\" + p
+
+
+def _exists(path: str) -> bool:
+    try:
+        return os.path.exists(_long(path))
+    except OSError:
+        return False
+
+
+def _safe_move_local(src: str, dst: str) -> str:
+    parent = os.path.dirname(dst)
+    if parent:
+        os.makedirs(_long(parent), exist_ok=True)
+
+    final_dst = dst
+    if _exists(final_dst):
+        base, ext = os.path.splitext(dst)
+        n = 1
+        while _exists(final_dst):
+            final_dst = f"{base}_{n}{ext}"
+            n += 1
+
+    shutil.move(_long(src), _long(final_dst))
+    return final_dst
 
 
 def _rollback_backup_path(directory: str) -> Path:
@@ -66,6 +108,14 @@ def _clear_empty_dirs(root: str) -> None:
                 os.rmdir(dirpath)
         except OSError:
             pass
+
+
+def _strip_folder_prefix(parts: list[str], folder_ctx: str) -> list[str]:
+    if folder_ctx and len(parts) >= 2:
+        if (parts[0].lower() == folder_ctx.lower()
+                and parts[1] in WHITELIST_ROOTS):
+            return parts[1:]
+    return parts
 
 
 # ════════════════════════════════════════════════════════════════════
@@ -214,7 +264,6 @@ def run_rollback_worker(directory: str) -> int:
 
 
 def run_refine_worker(directory: str) -> int:
-    """Перестраивает new_paths.json по инструкции из SORTER_REFINE_PROMPT."""
     if hasattr(sys.stdout, "reconfigure"):
         try:
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -263,6 +312,11 @@ def run_refine_worker(directory: str) -> int:
     print(f"applied  : {len(result.get('applied', []))}", flush=True)
     print(f"skipped  : {len(result.get('skipped', []))}", flush=True)
     print(f"changes  : {len(result.get('changes', []))}", flush=True)
+    ftd = result.get("folders_to_delete", [])
+    if ftd:
+        print(f"folders_to_delete : {len(ftd)}", flush=True)
+        for f in ftd:
+            print(f"  · {f}", flush=True)
     if result.get("error"):
         print(f"error    : {result['error']}", flush=True)
     if result.get("note"):
@@ -270,12 +324,23 @@ def run_refine_worker(directory: str) -> int:
     print("", flush=True)
 
     applied = result.get("applied", [])
+    skipped_preview = result.get("skipped", [])
     if applied:
         print("Применённые операции:", flush=True)
         for line in applied:
             print(f"  ✓ {line}", flush=True)
     else:
-        print("  (операций не применено)", flush=True)
+        if (result.get("ok") and not result.get("changes")
+                and not ftd and not skipped_preview):
+            print("  ⚠ LLM не предложил применимых операций.", flush=True)
+            print("    Возможно, формулировка не распознана — попробуйте "
+                  "переформулировать (напр. «удали пустую папку X», "
+                  "«перемести файлы из X в Y»).", flush=True)
+        elif skipped_preview:
+            print("  (все предложенные операции отклонены — см. skipped)",
+                  flush=True)
+        else:
+            print("  (операций не применено)", flush=True)
 
     skipped = result.get("skipped", [])
     if skipped:
@@ -292,11 +357,19 @@ def run_refine_worker(directory: str) -> int:
         for ch in changes:
             print(f"  {ch['file']}: {ch['from']} → {ch['to']}", flush=True)
 
+    if ftd:
+        print("", flush=True)
+        print(f"Папки к удалению ({len(ftd)}):", flush=True)
+        for f in ftd:
+            print(f"  · {f}", flush=True)
+        print("  → перейдите во вкладку «План» и нажмите "
+              "«Применить план» — папки будут удалены вместе с перемещениями.",
+              flush=True)
+
     return 0 if result.get("ok") else 1
 
 
 def run_apply_plan_worker(directory: str) -> int:
-    """Двигает файлы в директории согласно текущему new_paths.json."""
     if hasattr(sys.stdout, "reconfigure"):
         try:
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -305,6 +378,11 @@ def run_apply_plan_worker(directory: str) -> int:
 
     os.chdir(str(PROJECT_ROOT))
     directory = os.path.abspath(directory)
+    folder_ctx = os.path.basename(os.path.normpath(directory))
+
+    if not os.path.isdir(directory):
+        print(f"[apply-plan] Папка не найдена: {directory}", flush=True)
+        return 1
 
     np = DIRECTORY_AGENT_DIR / "new_paths.json"
     if not np.exists():
@@ -321,7 +399,10 @@ def run_apply_plan_worker(directory: str) -> int:
         print("[apply-plan] пустой план — нечего применять.", flush=True)
         return 0
 
-    # Сканируем директорию — карта {basename: [full paths]}
+    print(f"[apply-plan] Папка: {directory}", flush=True)
+    print(f"[apply-plan] folder_context: {folder_ctx!r}", flush=True)
+    print(f"[apply-plan] В плане: {len(paths)} путей", flush=True)
+
     all_files: dict[str, list[str]] = {}
     for root, _dirs, files in os.walk(directory):
         for f in files:
@@ -329,55 +410,119 @@ def run_apply_plan_worker(directory: str) -> int:
 
     dups = {k: v for k, v in all_files.items() if len(v) > 1}
     if dups:
-        print(f"[apply-plan] WARN: дубли имён: {list(dups.keys())[:10]}",
-              flush=True)
+        print(f"[apply-plan] ВНИМАНИЕ: дубли имён в папке: "
+              f"{list(dups.keys())[:10]}", flush=True)
 
     total = sum(len(v) for v in all_files.values())
-    print(f"[apply-plan] план: {len(paths)} путей, файлов в директории: {total}",
-          flush=True)
-
-    try:
-        import src.agent.graph as g_mod
-        _safe_move = g_mod._safe_move
-    except Exception as e:
-        print(f"[apply-plan] не удалось импортировать graph.py: {e}", flush=True)
-        return 1
+    print(f"[apply-plan] Файлов в папке: {total}", flush=True)
 
     moved = []
     errors = []
     skipped_already = 0
+    moved_abs = set()
+    dir_abs = os.path.abspath(directory)
+
     for path_str in paths:
-        if not isinstance(path_str, str) or "/" not in path_str:
+        if not isinstance(path_str, str) or ("/" not in path_str and "\\" not in path_str):
             continue
-        parts = [p for p in path_str.replace("\\", "/").split("/") if p]
+        parts = [p for p in path_str.replace("\\", "/").split("/")
+                 if p and p not in (".", "..")]
+        parts = _strip_folder_prefix(parts, folder_ctx)
         if len(parts) < 2:
+            errors.append({"file": path_str, "error": "bad path (too short)"})
+            print(f"[apply-plan] ERR bad path: {path_str!r}", flush=True)
             continue
+        if parts[0] not in WHITELIST_ROOTS:
+            errors.append({"file": path_str,
+                           "error": f"bad root: {parts[0]!r}"})
+            print(f"[apply-plan] ERR bad root: {path_str!r} "
+                  f"({parts[0]!r} not in whitelist)", flush=True)
+            continue
+
         fname = parts[-1]
         dst = os.path.join(directory, *parts)
+        dst_abs = os.path.abspath(dst)
 
-        # Уже на месте?
-        if os.path.exists(dst):
-            skipped_already += 1
+        try:
+            if os.path.commonpath([dir_abs, dst_abs]) != dir_abs:
+                errors.append({"file": fname, "error": "destination outside dir"})
+                print(f"[apply-plan] ERR outside: {dst}", flush=True)
+                continue
+        except ValueError:
+            errors.append({"file": fname, "error": "different drive"})
             continue
 
         candidates = all_files.get(fname, [])
-        if not candidates:
-            errors.append({"file": fname, "error": "source not found"})
-            print(f"[apply-plan] ERR {fname}: source not found", flush=True)
+        src_cands = []
+        for c in candidates:
+            c_abs = os.path.abspath(c)
+            if c_abs == dst_abs:
+                continue
+            if c_abs in moved_abs:
+                continue
+            if not os.path.exists(c):
+                continue
+            src_cands.append(c)
+
+        if not src_cands:
+            if os.path.exists(dst):
+                skipped_already += 1
+            else:
+                errors.append({"file": fname, "error": "source not found"})
+                print(f"[apply-plan] ERR {fname}: source not found", flush=True)
             continue
 
-        src = candidates[0]
-        if os.path.normpath(os.path.abspath(src)) == os.path.normpath(os.path.abspath(dst)):
-            skipped_already += 1
-            continue
+        src = min(src_cands, key=lambda p: p.count(os.sep))
+        src_abs = os.path.abspath(src)
+
+        if _exists(dst):
+            print(f"[apply-plan] ⚠ dst уже существует, будет переименован: "
+                  f"{dst}", flush=True)
 
         try:
-            final = _safe_move(src, dst)
+            final = _safe_move_local(src, dst)
             moved.append({"from": src, "to": final})
+            moved_abs.add(src_abs)
             print(f"[apply-plan] {src} → {final}", flush=True)
         except Exception as e:
             errors.append({"file": fname, "error": str(e)})
             print(f"[apply-plan] ERR {fname}: {e}", flush=True)
+
+    # ── Удаление папок по folders_to_delete.json ──
+    ftd_path = DIRECTORY_AGENT_DIR / "folders_to_delete.json"
+    if ftd_path.exists():
+        try:
+            to_del = json.loads(ftd_path.read_text(encoding="utf-8"))
+            if isinstance(to_del, list):
+                deleted_n = 0
+                skipped_nonempty = 0
+                for rel in to_del:
+                    if not isinstance(rel, str) or "/" not in rel:
+                        continue
+                    full = os.path.join(directory, *rel.split("/"))
+                    if not os.path.isdir(full):
+                        print(f"[apply-plan] пропуск (нет папки): {rel}",
+                              flush=True)
+                        continue
+                    try:
+                        if not os.listdir(full):
+                            os.rmdir(full)
+                            deleted_n += 1
+                            print(f"[apply-plan] удалена пустая папка: {rel}",
+                                  flush=True)
+                        else:
+                            skipped_nonempty += 1
+                            print(f"[apply-plan] пропуск (не пуста): {rel}",
+                                  flush=True)
+                    except Exception as e:
+                        print(f"[apply-plan] ERR rmdir {rel}: {e}", flush=True)
+                if deleted_n or skipped_nonempty:
+                    print(f"[apply-plan] папок удалено: {deleted_n}, "
+                          f"пропущено (не пустые): {skipped_nonempty}",
+                          flush=True)
+            ftd_path.unlink(missing_ok=True)
+        except Exception as e:
+            print(f"[apply-plan] warn folders_to_delete: {e}", flush=True)
 
     _clear_empty_dirs(directory)
 
@@ -385,7 +530,8 @@ def run_apply_plan_worker(directory: str) -> int:
         try:
             bp = _rollback_backup_path(directory)
             bp.parent.mkdir(parents=True, exist_ok=True)
-            existing = {"moved": [], "directory": directory, "timestamp": _time.time()}
+            existing = {"moved": [], "directory": directory,
+                        "timestamp": _time.time()}
             if bp.exists():
                 try:
                     existing = json.loads(bp.read_text(encoding="utf-8"))
@@ -401,9 +547,24 @@ def run_apply_plan_worker(directory: str) -> int:
             print(f"[apply-plan] warn backup: {e}", flush=True)
 
     print("", flush=True)
-    print(f"[apply-plan] готово. moved={len(moved)}, "
-          f"already_in_place={skipped_already}, errors={len(errors)}",
-          flush=True)
+    print("=" * 60, flush=True)
+    print(f"[apply-plan] ИТОГ: перемещено={len(moved)}, "
+          f"уже_на_месте={skipped_already}, ошибок={len(errors)}", flush=True)
+    print("=" * 60, flush=True)
+
+    if moved == 0 and skipped_already > 0 and not errors:
+        print("[apply-plan] Все файлы уже на своих местах — "
+              "план уже был применён ранее (или файлы отсортированы "
+              "«Реальной сортировкой»).", flush=True)
+    if moved == 0 and errors and not skipped_already:
+        print("[apply-plan] Ничего не перемещено. Возможно, new_paths.json "
+              "создан для другой папки. Сгенерируйте план заново для "
+              "текущей папки.", flush=True)
+    if errors:
+        print(f"[apply-plan] Ошибок: {len(errors)} (первые 10):", flush=True)
+        for e in errors[:10]:
+            print(f"  · {e['file']}: {e['error']}", flush=True)
+
     return 0 if not errors else 1
 
 
@@ -619,7 +780,6 @@ def run_gui():
         except Exception:
             pass
 
-    # ── Плейсхолдеры ──────────────────────────────────────────────
     def _entry_get(entry, placeholder):
         v = entry.get().strip()
         return "" if v == placeholder else v
@@ -674,7 +834,6 @@ def run_gui():
     def _entry_set(var, placeholder, value):
         var.set(value if value else placeholder)
 
-    # ── Tooltip ───────────────────────────────────────────────────
     class Tooltip:
         def __init__(self, widget, text):
             self.widget = widget
@@ -720,7 +879,6 @@ def run_gui():
                     pass
                 self.tip = None
 
-    # ── Утилиты компоновки ────────────────────────────────────────
     def make_card(parent, section_title: str, pad_top=6):
         outer = tk.Frame(parent, bg=BORDER)
         outer.pack(fill=tk.X, padx=16, pady=(pad_top, 0))
@@ -741,9 +899,7 @@ def run_gui():
         lbl.pack(side=tk.LEFT, padx=(0, 10), pady=4)
         return chip, lbl
 
-    # ══════════════════════════════════════════════════════════════
-    #  HEADER
-    # ══════════════════════════════════════════════════════════════
+    # HEADER
     header = tk.Frame(root, bg=BG)
     header.pack(fill=tk.X, padx=16, pady=(14, 4))
 
@@ -765,9 +921,7 @@ def run_gui():
 
     tk.Frame(root, bg=BORDER_SOFT, height=1).pack(fill=tk.X, padx=16, pady=(10, 4))
 
-    # ══════════════════════════════════════════════════════════════
-    #  CARD: TARGET FOLDER
-    # ══════════════════════════════════════════════════════════════
+    # CARD: TARGET FOLDER
     card_path = make_card(root, "ЦЕЛЕВАЯ ПАПКА")
 
     path_row = tk.Frame(card_path, bg=PANEL)
@@ -824,7 +978,6 @@ def run_gui():
     btn_paste.pack(side=tk.LEFT, padx=(6, 0))
     Tooltip(btn_paste, "Вставить путь из буфера")
 
-    # Chips
     chips_row = tk.Frame(card_path, bg=PANEL)
     chips_row.pack(fill=tk.X, padx=14, pady=(0, 12))
 
@@ -880,9 +1033,7 @@ def run_gui():
 
     path_var.trace_add("write", refresh_chips)
 
-    # ══════════════════════════════════════════════════════════════
-    #  CARD: PREFERENCES
-    # ══════════════════════════════════════════════════════════════
+    # CARD: PREFERENCES
     card_prefs = make_card(root, "ПРЕДПОЧТЕНИЯ ПОЛЬЗОВАТЕЛЯ · приоритет над правилами")
 
     prefs_text = tk.Text(
@@ -917,9 +1068,7 @@ def run_gui():
     ttk.Button(prefs_footer, text="Очистить",
                command=clear_prefs).pack(side=tk.RIGHT)
 
-    # ══════════════════════════════════════════════════════════════
-    #  CARD: CONTROLS
-    # ══════════════════════════════════════════════════════════════
+    # CARD: CONTROLS
     card_ctrl = make_card(root, "")
 
     ctrl_row = tk.Frame(card_ctrl, bg=PANEL)
@@ -969,9 +1118,7 @@ def run_gui():
         else:
             rollback_btn.configure(state=tk.DISABLED)
 
-    # ══════════════════════════════════════════════════════════════
-    #  PROGRESS + STATUS
-    # ══════════════════════════════════════════════════════════════
+    # PROGRESS + STATUS
     prog_row = tk.Frame(root, bg=BG)
     prog_row.pack(fill=tk.X, padx=16, pady=(10, 8))
 
@@ -983,13 +1130,11 @@ def run_gui():
                             bg=BG, fg=MUTED, font=("Segoe UI", 10))
     status_label.pack(side=tk.LEFT)
 
-    # ══════════════════════════════════════════════════════════════
-    #  NOTEBOOK
-    # ══════════════════════════════════════════════════════════════
+    # NOTEBOOK
     notebook = ttk.Notebook(root)
     notebook.pack(fill=tk.BOTH, expand=True, padx=16, pady=(0, 6))
 
-    # ── TAB: LOG ──────────────────────────────────────────────────
+    # TAB: LOG
     log_tab = tk.Frame(notebook, bg=BG)
     notebook.add(log_tab, text="  Журнал  ")
 
@@ -1038,7 +1183,7 @@ def run_gui():
                              font=("Consolas", 10, "bold"))
     log_widget.tag_configure("muted", foreground=SUBTLE)
 
-    # ── TAB: PLAN ─────────────────────────────────────────────────
+    # TAB: PLAN
     plan_tab = tk.Frame(notebook, bg=BG)
     notebook.add(plan_tab, text="  План  ")
 
@@ -1137,6 +1282,16 @@ def run_gui():
                 "(Предпросмотр или Реальная) или доработку.",
             )
             return
+        try:
+            data = json.loads(np.read_text(encoding="utf-8"))
+            n = len(data) if isinstance(data, list) else 0
+        except Exception:
+            n = 0
+        if n == 0:
+            messagebox.showwarning("Пустой план", "new_paths.json пуст — "
+                                                  "нечего применять.")
+            return
+
         directory = os.path.abspath(directory)
         state["last_dir"] = directory
 
@@ -1146,17 +1301,19 @@ def run_gui():
             "",
             "=" * 60,
             f"[GUI] ПРИМЕНЕНИЕ ПЛАНА к {directory}",
+            f"[GUI] Путей в плане: {n}",
             "=" * 60,
         ]
         _save_settings()
-        launch_worker(cmd, {}, header, is_rollback=False, dry=False)
+        launch_worker(cmd, {}, header, kind="apply-plan", dry=False)
 
     btn_apply_plan = ttk.Button(plan_toolbar, text="▶  Применить план",
                                  command=start_apply_plan)
     btn_apply_plan.pack(side=tk.RIGHT, padx=(0, 6))
     Tooltip(btn_apply_plan,
-            "Переместить файлы согласно current new_paths.json — БЕЗ перезапуска агентов. "
-            "Удобно после доработки.")
+            "Переместить файлы согласно new_paths.json и удалить папки из "
+            "folders_to_delete.json. Используйте после «Предпросмотра» или "
+            "«Доработки».")
 
     btn_plan_refresh = ttk.Button(plan_toolbar, text="🔄  Обновить",
                                    command=refresh_plan)
@@ -1202,7 +1359,7 @@ def run_gui():
 
     tree.bind("<Double-1>", on_tree_double_click)
 
-    # ── TAB: REFINE ───────────────────────────────────────────────
+    # TAB: REFINE
     refine_tab = tk.Frame(notebook, bg=BG)
     notebook.add(refine_tab, text="  Доработка  ")
 
@@ -1263,7 +1420,7 @@ def run_gui():
             "=" * 60,
         ]
         _save_settings()
-        launch_worker(cmd, env_extra, header, is_rollback=False, dry=False)
+        launch_worker(cmd, env_extra, header, kind="refine", dry=False)
 
     def restore_plan_before_refine():
         if state["running"]:
@@ -1284,6 +1441,12 @@ def run_gui():
             return
         try:
             shutil.copyfile(backup, np)
+            ftd = DIRECTORY_AGENT_DIR / "folders_to_delete.json"
+            if ftd.exists():
+                try:
+                    ftd.unlink()
+                except Exception:
+                    pass
             refresh_plan()
             log_append("[GUI] new_paths.json восстановлен из new_paths.before_refine.json")
             status_base["text"] = "План восстановлен из backup"
@@ -1314,13 +1477,13 @@ def run_gui():
         text="Примеры: «объедини Algorithms/Math в Algorithms» · "
              "«переименуй Nature/AutumnScene → Nature/Autumn» · "
              "«перенеси все .h в Technology/Programming/C» · "
-             "«не трогай Other — перенеси оттуда всё в Science»",
+             "«убери пустую папку Sets» · «раскидай файлы C по подпапкам»",
         bg=BG, fg=SUBTLE, font=("Segoe UI", 9),
         anchor="w", justify=tk.LEFT,
     )
     refine_hint.pack(fill=tk.X, padx=4, pady=(4, 0))
 
-    # ── TAB: DIAGNOSTICS ──────────────────────────────────────────
+    # TAB: DIAGNOSTICS
     diag_tab = tk.Frame(notebook, bg=BG)
     notebook.add(diag_tab, text="  Диагностика  ")
 
@@ -1499,9 +1662,7 @@ def run_gui():
 
     diag_refresh_btn.configure(command=run_diagnostics)
 
-    # ══════════════════════════════════════════════════════════════
-    #  STATUS BAR
-    # ══════════════════════════════════════════════════════════════
+    # STATUS BAR
     statusbar = tk.Frame(root, bg=PANEL, height=28)
     statusbar.pack(fill=tk.X, side=tk.BOTTOM)
     statusbar.pack_propagate(False)
@@ -1545,9 +1706,7 @@ def run_gui():
     mode_var.trace_add("write", update_status_bar)
     path_var.trace_add("write", update_status_bar)
 
-    # ══════════════════════════════════════════════════════════════
-    #  LOG
-    # ══════════════════════════════════════════════════════════════
+    # LOG
     def log_append(line: str):
         log_widget.configure(state=tk.NORMAL)
         lower = line.lower()
@@ -1565,9 +1724,7 @@ def run_gui():
         log_widget.see(tk.END)
         log_widget.configure(state=tk.DISABLED)
 
-    # ══════════════════════════════════════════════════════════════
-    #  RUN CONTROL
-    # ══════════════════════════════════════════════════════════════
+    # RUN CONTROL
     def start_spinner():
         def tick():
             if not state["running"]:
@@ -1617,12 +1774,16 @@ def run_gui():
             except Exception as e:
                 log_append(f"[GUI] Не удалось остановить: {e}")
 
-    def launch_worker(cmd, env_extra, header_lines,
-                      is_rollback=False, dry=False):
+    def launch_worker(cmd, env_extra, header_lines, kind="sort", dry=False):
         if state["running"]:
             return
         for line in header_lines:
             log_append(line)
+
+        try:
+            notebook.select(log_tab)
+        except Exception:
+            pass
 
         env = os.environ.copy()
         env["PYTHONUNBUFFERED"] = "1"
@@ -1666,30 +1827,47 @@ def run_gui():
             finally:
                 proc.wait()
                 rc = proc.returncode
-                root.after(0, finish_run, rc, is_rollback, dry)
+                root.after(0, finish_run, rc, kind, dry)
 
         threading.Thread(target=reader, daemon=True).start()
 
-    def finish_run(rc: int, is_rollback: bool, dry: bool):
+    def finish_run(rc: int, kind: str, dry: bool):
         state["proc"] = None
         if rc == 0:
-            if is_rollback:
+            if kind == "rollback":
                 status_base["text"] = "Откат выполнен"
+            elif kind == "apply-plan":
+                status_base["text"] = "План применён (подробности в журнале)"
+            elif kind == "refine":
+                status_base["text"] = "Доработка применена — проверьте вкладку План"
             else:
                 status_base["text"] = (
                     "Завершено успешно (dry-run)" if dry
                     else "Готов — файлы отсортированы")
         else:
-            status_base["text"] = f"Процесс завершился с кодом {rc}"
+            if kind == "apply-plan":
+                status_base["text"] = "Ошибка применения плана — см. журнал"
+            elif kind == "refine":
+                status_base["text"] = "Ошибка доработки — см. журнал"
+            elif kind == "rollback":
+                status_base["text"] = "Ошибка отката — см. журнал"
+            else:
+                status_base["text"] = f"Процесс завершился с кодом {rc}"
         set_running(False)
         log_append("")
         if rc == 0:
-            log_append(
-                "[GUI] ✓ Откат выполнен" if is_rollback
-                else f"[GUI] ✓ Завершено успешно{' (dry-run)' if dry else ''}")
+            if kind == "rollback":
+                log_append("[GUI] ✓ Откат выполнен")
+            elif kind == "apply-plan":
+                log_append("[GUI] ✓ План применён")
+            elif kind == "refine":
+                log_append("[GUI] ✓ Доработка применена к new_paths.json")
+            else:
+                log_append(f"[GUI] ✓ Завершено успешно{' (dry-run)' if dry else ''}")
         else:
             log_append(f"[GUI] ✗ Процесс завершился с кодом {rc}")
         refresh_plan()
+        refresh_chips()
         refresh_rollback_btn()
         update_status_bar()
 
@@ -1702,7 +1880,6 @@ def run_gui():
                                    "Выберите существующую папку.")
             return
 
-        # Warn if user has a refined plan that will be overwritten
         refined_backup = DIRECTORY_AGENT_DIR / "new_paths.before_refine.json"
         if refined_backup.exists() and mode_var.get() == "real":
             if not messagebox.askyesno(
@@ -1738,7 +1915,7 @@ def run_gui():
         header.append("=" * 60)
 
         _save_settings()
-        launch_worker(cmd, env_extra, header, is_rollback=False, dry=dry)
+        launch_worker(cmd, env_extra, header, kind="sort", dry=dry)
 
     def start_rollback():
         if state["running"]:
@@ -1766,15 +1943,13 @@ def run_gui():
             f"[GUI] ОТКАТ папки: {p}",
             "=" * 60,
         ]
-        launch_worker(cmd, {}, header, is_rollback=True, dry=False)
+        launch_worker(cmd, {}, header, kind="rollback", dry=False)
 
     start_btn.configure(command=start_sort)
     stop_btn.configure(command=stop_process)
     rollback_btn.configure(command=start_rollback)
 
-    # ══════════════════════════════════════════════════════════════
-    #  HOTKEYS & CLOSE
-    # ══════════════════════════════════════════════════════════════
+    # HOTKEYS & CLOSE
     root.bind_all("<Control-o>", lambda e: browse())
     root.bind_all("<Control-O>", lambda e: browse())
     root.bind_all("<Control-Return>", lambda e: start_sort())
@@ -1796,9 +1971,7 @@ def run_gui():
 
     root.protocol("WM_DELETE_WINDOW", on_close)
 
-    # ══════════════════════════════════════════════════════════════
-    #  INITIAL STATE
-    # ══════════════════════════════════════════════════════════════
+    # INITIAL STATE
     settings = _load_settings()
     if settings:
         _entry_set(path_var, PATH_PLACEHOLDER, settings.get("path", ""))

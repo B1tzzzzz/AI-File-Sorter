@@ -278,7 +278,7 @@ def _refine_programming_paths(all_paths_map, silent=False):
 
 
 # ════════════════════════════════════════════════════════════════
-#  Inline-overlay промптов: folder_context + user_preferences + теги
+#  Inline-overlay промптов
 # ════════════════════════════════════════════════════════════════
 def _build_prompt_overlay(user_preferences: str, folder_context: str) -> str:
     blocks: list[str] = []
@@ -590,14 +590,10 @@ def _ask_tree_files(client, model, prompt, batch_paths, tegs):
 
 
 # ════════════════════════════════════════════════════════════════
-#  Применение правок с проверкой тегов
+#  Применение правок
 # ════════════════════════════════════════════════════════════════
 def _resolve_folder(spec: str, existing_folders: set, hint_src: str = "",
                     is_code: bool = False) -> str:
-    """
-    Разрешает спеку папки от LLM в полный валидный путь.
-    Возвращает "" если ничего не получилось.
-    """
     spec = (spec or "").strip("/")
     if not spec:
         return ""
@@ -608,7 +604,6 @@ def _resolve_folder(spec: str, existing_folders: set, hint_src: str = "",
     if first.lower() in BAD_ROOTS:
         return _sanitize_suggest(spec)
 
-    # Case-insensitive suffix match по существующим папкам
     if existing_folders:
         spec_low = spec.lower()
         cands = []
@@ -638,16 +633,17 @@ def _resolve_folder(spec: str, existing_folders: set, hint_src: str = "",
     return _sanitize_suggest(spec)
 
 
-def _apply_tree_fixes(all_paths_map, issues, tegs, allow_cross_top=False):
+def _apply_tree_fixes(all_paths_map, issues, tegs, allow_cross_top=False,
+                      skip_refine_programming=False, extra_folders=None):
     """
-    allow_cross_top=False → merge/rename/inconsistent обязаны остаться в одном top-level
-                            (используется авто-валидацией дерева).
-    allow_cross_top=True  → разрешено менять top-level (используется в refine_tree_by_prompt,
-                            чтобы пользователь мог, например, слить Animals/Wildlife
-                            в Nature/Landscape).
+    Возвращает (fixed_map, applied, skipped, folders_to_delete).
+    При delete_folder с файлами внутри папки выполняется авто-эвакуация
+    файлов в соседнюю папку по тегам (или <parent>/General).
     """
     fixed = dict(all_paths_map)
     applied, skipped = [], []
+    folders_to_delete: list[str] = []
+    extra_folders = set(extra_folders or [])
 
     def _valid_folder(folder):
         if not folder or " " in folder:
@@ -672,7 +668,7 @@ def _apply_tree_fixes(all_paths_map, issues, tegs, allow_cross_top=False):
         return n
 
     def _collect_folders():
-        s = set()
+        s = set(extra_folders)
         for path in fixed.values():
             parts = path.split("/")[:-1]
             for i in range(1, len(parts) + 1):
@@ -834,21 +830,88 @@ def _apply_tree_fixes(all_paths_map, issues, tegs, allow_cross_top=False):
                     applied.append(f"move {fixed[fname]} → {new_path}")
                     fixed[fname] = new_path
 
+        elif t in ("delete_folder", "remove_folder"):
+            raw_folder = (iss.get("folder") or iss.get("from") or "").strip("/")
+            folder = _resolve_folder(raw_folder, existing)
+            if not folder or not _valid_folder(folder):
+                skipped.append({"issue": iss,
+                                "why": f"bad folder ({raw_folder!r}→{folder!r})"})
+                continue
+            if folder.count("/") < 1:
+                skipped.append({"issue": iss,
+                                "why": f"нельзя удалить корень {folder!r}"})
+                continue
+
+            under = [fn for fn, p in fixed.items()
+                     if p.startswith(folder + "/")]
+
+            if under:
+                # АВТО-ЭВАКУАЦИЯ: выселяем файлы из папки перед удалением
+                parent = folder.rsplit("/", 1)[0]
+                siblings = [f for f in existing
+                            if f.startswith(parent + "/")
+                            and f != folder
+                            and f.count("/") == folder.count("/")]
+                evacuated = 0
+                for fn in list(under):
+                    cur_p = fixed[fn]
+                    matched_sibs = [s for s in siblings
+                                    if _path_matches_tags(fn, s, tegs)]
+                    if matched_sibs:
+                        target = sorted(matched_sibs,
+                                        key=lambda x: len(x))[0]
+                    else:
+                        target = f"{parent}/General"
+                        if len(target.split("/")) >= MAX_PARTS:
+                            target = parent
+                    # проверка верхнего уровня для кода/не-кода
+                    if not _dest_matches_top(fn, target):
+                        target = parent if _dest_matches_top(fn, parent) \
+                            else "Other"
+                    new_p = f"{target}/{fn}"
+                    if len(new_p.split("/")) > MAX_PARTS:
+                        new_p = f"{parent}/{fn}"
+                    if len(new_p.split("/")) > MAX_PARTS:
+                        continue
+                    fixed[fn] = new_p
+                    applied.append(
+                        f"evacuate {cur_p} → {new_p} "
+                        f"(перед удалением {folder}/)")
+                    evacuated += 1
+
+                under_after = [fn for fn, p in fixed.items()
+                               if p.startswith(folder + "/")]
+                if under_after:
+                    skipped.append({
+                        "issue": iss,
+                        "why": f"не удалось эвакуировать "
+                               f"{len(under_after)} файл(ов) из {folder}/"
+                    })
+                    continue
+
+            if folder in folders_to_delete:
+                skipped.append({"issue": iss,
+                                "why": "уже в списке на удаление"})
+                continue
+            folders_to_delete.append(folder)
+            applied.append(f"delete_folder {folder}/")
+
     ok, err = validate_paths(list(fixed.values()), set(tegs.keys()), tegs)
     if not ok:
         print(f"    [tree-fix] сломали формат ({err}) — откат")
-        return dict(all_paths_map), [], [{"why": f"rollback: {err}"}]
+        return dict(all_paths_map), [], [{"why": f"rollback: {err}"}], []
 
-    if applied:
+    if (applied and not skip_refine_programming
+            and not folders_to_delete):
         refined = _refine_programming_paths(fixed, silent=True)
         if refined:
             applied.append(f"refine: {refined}")
             ok2, err2 = validate_paths(list(fixed.values()),
                                        set(tegs.keys()), tegs)
             if not ok2:
-                return dict(all_paths_map), [], [{"why": f"rollback: {err2}"}]
+                return dict(all_paths_map), [], [{"why": f"rollback: {err2}"}], []
 
-    return fixed, applied, skipped
+    return fixed, applied, skipped, folders_to_delete
 
 
 def _tree_validation_staged(client, model, structure_prompt, files_prompt,
@@ -870,7 +933,8 @@ def _tree_validation_staged(client, model, structure_prompt, files_prompt,
                 folder = (iss.get("folder") or "").strip("/") + "/"
                 iss["files"] = [f for f, p in all_paths_map.items()
                                 if p.startswith(folder)]
-        fixed_map, applied, _ = _apply_tree_fixes(all_paths_map, struct_issues, tegs)
+        fixed_map, applied, _, _ = _apply_tree_fixes(all_paths_map,
+                                                     struct_issues, tegs)
         if applied:
             print(f"    ✓ применено: {len(applied)}")
             for line in applied[:10]:
@@ -900,8 +964,8 @@ def _tree_validation_staged(client, model, structure_prompt, files_prompt,
         print(f"    ✗ проблем: {len(all_file_issues)}")
         for iss in all_file_issues[:10]:
             print(f"      · {iss.get('type')}: {iss.get('reason', '')}")
-        fixed_map, applied, _ = _apply_tree_fixes(all_paths_map,
-                                                   all_file_issues, tegs)
+        fixed_map, applied, _, _ = _apply_tree_fixes(all_paths_map,
+                                                     all_file_issues, tegs)
         if applied:
             print(f"    ✓ применено: {len(applied)}")
             for line in applied[:10]:
@@ -914,7 +978,7 @@ def _tree_validation_staged(client, model, structure_prompt, files_prompt,
 
 
 # ════════════════════════════════════════════════════════════════
-#  Retry: файлы с плохим путём → переспросить у агента 1
+#  Retry
 # ════════════════════════════════════════════════════════════════
 def _needs_retry(fname, path, tegs):
     if not tegs.get(fname):
@@ -1074,6 +1138,14 @@ def Teg_analyse(directory: str,
     _refine_programming_paths(all_paths_map)
     _safe_dump(base / "new_paths.json", [all_paths_map[f] for f in tegs])
 
+    if folder_context:
+        for _fn, _p in list(all_paths_map.items()):
+            _parts = _p.split("/")
+            if (len(_parts) >= 2
+                    and _parts[0].lower() == folder_context.lower()
+                    and _parts[1] in WHITELIST_ROOTS):
+                all_paths_map[_fn] = "/".join(_parts[1:])
+
     final = [all_paths_map[f] for f in tegs]
     ok, err = validate_paths(final, set(tegs.keys()), tegs)
     if not ok:
@@ -1089,27 +1161,152 @@ def Teg_analyse(directory: str,
 
 
 # ════════════════════════════════════════════════════════════════
+#  ДОРАБОТКА: redistribute_folder
+# ════════════════════════════════════════════════════════════════
+def _build_redistribute_prompt(folder: str, fallback: str) -> str:
+    folder_short = folder.split("/")[-1]
+    return (
+        f"Ты — раскладчик файлов. На вход получаешь словарь "
+        f"{{filename: [tags, ...]}} для файлов, которые лежат ПРЯМО в "
+        f"папке `{folder}/` (не в подпапках). Разложи их по подпапкам "
+        f"на основе тегов.\n\n"
+        f"━━━ ЖЁСТКОЕ ТРЕБОВАНИЕ ━━━\n"
+        f"Каждый возвращаемый путь ОБЯЗАН начинаться с `{folder}/` — "
+        f"НЕ ВЫХОДИ за пределы `{folder}/`. Файлы должны остаться "
+        f"ВНУТРИ `{folder}`.\n\n"
+        f"━━━ ФОРМАТ ОТВЕТА ━━━\n"
+        f"JSON-массив строк. Каждый элемент — полный путь вида "
+        f"`{folder}/<Subfolder>/<filename>` "
+        f"(или `{folder}/<Sub1>/<Sub2>/<filename>`).\n"
+        f"Длина = числу входных файлов. Имя файла — точно как во входе.\n\n"
+        f"━━━ ПРАВИЛА ━━━\n"
+        f"- Подпапки называй по смыслу тегов, PascalCase, без пробелов: "
+        f"Sorting, Graphs, Trees, Math, Testing, DataStructures, "
+        f"MachineLearning, Web, etc.\n"
+        f"- НЕ создавай подпапку `{folder_short}` внутри `{folder}/` — "
+        f"это дублирование имени.\n"
+        f"- Если для файла не подходит ни одна тематическая подпапка "
+        f"(только тег `c` или `code` без специфики) — клади в "
+        f"`{folder}/{fallback}/<filename>`.\n"
+        f"- НЕ оставляй файл в корне `{folder}/` — файлы должны попасть "
+        f"в подпапку.\n"
+        f"- Максимум 5 уровней папок.\n"
+        f"- Не повторяй теги в имени папки.\n"
+        f"- Учитывай только теги, не имя файла.\n\n"
+        f"Верни только JSON-массив строк. Никакого текста до или после."
+    )
+
+
+def _redistribute_ops(issues, all_paths_map, tegs, client, base_sorter_prompt=""):
+    ops, applied, skipped = [], [], []
+
+    existing_folders = set()
+    for path in all_paths_map.values():
+        parts = path.split("/")[:-1]
+        for i in range(1, len(parts) + 1):
+            existing_folders.add("/".join(parts[:i]))
+
+    for iss in issues:
+        raw_folder = (iss.get("folder") or iss.get("from") or "").strip("/")
+        folder = _resolve_folder(raw_folder, existing_folders)
+        if not folder:
+            skipped.append({"issue": iss,
+                            "why": f"bad folder {raw_folder!r}"})
+            continue
+
+        recursive = bool(iss.get("recursive", False))
+        fallback_name = (iss.get("fallback") or "General").strip().strip("/")
+        fallback_name = re.sub(r"[^A-Za-z0-9_]", "", fallback_name) or "General"
+        prefix = folder + "/"
+
+        if recursive:
+            affected = {fn: p for fn, p in all_paths_map.items()
+                        if p.startswith(prefix)}
+        else:
+            affected = {fn: p for fn, p in all_paths_map.items()
+                        if p.startswith(prefix)
+                        and "/" not in p[len(prefix):]}
+
+        if not affected:
+            skipped.append({
+                "issue": iss,
+                "why": f"нет файлов в {folder}/"
+                       f"{' (recursive)' if recursive else ' (только корень)'}",
+            })
+            continue
+
+        chunk = {fn: tegs.get(fn, []) for fn in affected}
+        redistrib_prompt = _build_redistribute_prompt(folder, fallback_name)
+
+        print(f"    [redistribute] {folder}/"
+              f"{'**' if recursive else '*'}: {len(chunk)} → sort "
+              f"(inside {folder})", flush=True)
+
+        try:
+            sorted_paths = _ask_sorter(client, "qwen2.5:7b",
+                                        redistrib_prompt, chunk)
+        except Exception as e:
+            skipped.append({"issue": iss, "why": f"sort error: {e}"})
+            continue
+
+        by_target: dict[str, list[str]] = {}
+        fallback_files: list[str] = []
+        outside_files: list[str] = []
+
+        for new_p in sorted_paths:
+            fname = new_p.split("/")[-1]
+            if fname not in affected:
+                continue
+            old_p = affected[fname]
+            target_folder = "/".join(new_p.split("/")[:-1])
+            old_parent = "/".join(old_p.split("/")[:-1])
+            is_direct = old_parent == folder
+
+            if not new_p.startswith(prefix):
+                outside_files.append(f"{fname} → {new_p}")
+                if is_direct:
+                    fallback_files.append(fname)
+                continue
+
+            if target_folder == folder:
+                fallback_files.append(fname)
+                continue
+
+            if new_p == old_p:
+                continue
+            by_target.setdefault(target_folder, []).append(fname)
+
+        if outside_files:
+            print(f"    [redistribute] sorter предложил вне {folder}/: "
+                  f"{outside_files[:5]}"
+                  f"{'…' if len(outside_files) > 5 else ''}", flush=True)
+
+        for target, flist in by_target.items():
+            ops.append({"type": "move_files", "files": flist, "to": target,
+                        "reason": f"redistribute {folder}"})
+
+        if fallback_files:
+            fb_target = f"{folder}/{fallback_name}"
+            ops.append({"type": "move_files", "files": fallback_files,
+                        "to": fb_target,
+                        "reason": f"redistribute fallback {folder}→{fb_target}"})
+
+        applied.append(
+            f"redistribute {folder}/ ({len(affected)} файлов: "
+            f"{len(by_target)} подпапок, {len(fallback_files)} в "
+            f"'{fallback_name}', {len(outside_files)} ушли за пределы → fallback)"
+        )
+
+    return ops, applied, skipped
+
+
+# ════════════════════════════════════════════════════════════════
 #  ДОРАБОТКА ДЕРЕВА ПО ПРОМПТУ ПОЛЬЗОВАТЕЛЯ
 # ════════════════════════════════════════════════════════════════
 def refine_tree_by_prompt(directory: str,
                           instruction: str,
                           current_paths: list[str] | None = None,
                           folder_context: str = "") -> dict:
-    """
-    Перестраивает дерево по инструкции пользователя — БЕЗ повторного
-    запуска агентов тегирования. Опирается на текущий new_paths.json
-    (или переданный current_paths).
-
-    Возвращает dict:
-      ok       bool
-      before   list[str] — входные пути
-      after    list[str] — новые пути
-      changes  list[dict] — [{file, from, to}]
-      applied  list[str] — строки применённых операций
-      skipped  list[dict] — что не применилось
-      error    str | None
-      note     str
-    """
     base = PROMPTS_DIR
 
     if current_paths is None:
@@ -1117,18 +1314,18 @@ def refine_tree_by_prompt(directory: str,
         if not np.exists():
             return {"ok": False, "error": "new_paths.json not found",
                     "before": [], "after": [], "changes": [],
-                    "applied": [], "skipped": []}
+                    "applied": [], "skipped": [], "folders_to_delete": []}
         try:
             current_paths = json.loads(np.read_text(encoding="utf-8"))
         except Exception as e:
             return {"ok": False, "error": f"bad new_paths.json: {e}",
                     "before": [], "after": [], "changes": [],
-                    "applied": [], "skipped": []}
+                    "applied": [], "skipped": [], "folders_to_delete": []}
 
     if not isinstance(current_paths, list) or not current_paths:
         return {"ok": False, "error": "empty current_paths",
                 "before": [], "after": [], "changes": [],
-                "applied": [], "skipped": []}
+                "applied": [], "skipped": [], "folders_to_delete": []}
 
     if not folder_context and directory:
         folder_context = os.path.basename(
@@ -1144,19 +1341,48 @@ def refine_tree_by_prompt(directory: str,
     if not before_map:
         return {"ok": False, "error": "no valid paths in current_paths",
                 "before": [], "after": [], "changes": [],
-                "applied": [], "skipped": []}
+                "applied": [], "skipped": [], "folders_to_delete": []}
+
+    tegs_path = base / "tegs.json"
+    tegs_all: dict = {}
+    if tegs_path.exists():
+        try:
+            tegs_all = json.loads(tegs_path.read_text(encoding="utf-8"))
+        except Exception:
+            tegs_all = {}
+    tegs = {fname: tegs_all.get(fname, []) for fname in before_map}
+
+    # Сканируем диск: папки, которых нет в плане
+    disk_folders: set[str] = set()
+    if directory and os.path.isdir(directory):
+        try:
+            for _root, _dirs, _files in os.walk(directory):
+                for _d in _dirs:
+                    _full = os.path.join(_root, _d)
+                    _rel = os.path.relpath(_full, directory).replace("\\", "/")
+                    disk_folders.add(_rel)
+        except Exception:
+            pass
+
+    plan_folders: set[str] = set()
+    for _p in before_map.values():
+        _parts = _p.split("/")[:-1]
+        for i in range(1, len(_parts) + 1):
+            plan_folders.add("/".join(_parts[:i]))
+
+    orphan_folders = sorted(disk_folders - plan_folders)
 
     prompt_file = base / "refine_tree_prompt.txt"
     if prompt_file.exists():
         prompt = prompt_file.read_text(encoding="utf-8")
     else:
         prompt = (
-            "Ты — архитектор дерева директорий. На входе JSON с текущим "
-            "деревом и инструкцией пользователя. Верни JSON-объект "
+            "Ты — архитектор дерева директорий. Верни JSON-объект "
             '{"ok": bool, "issues": [...]} с операциями '
-            "(merge, rename_folder, misplaced_file, inconsistent, move_files).\n"
-            "Первый сегмент пути — из whitelist (Animals, Art, ..., Technology, "
-            "Other, Unsorted). PascalCase, без пробелов, ≤5 уровней. "
+            "(merge, rename_folder, misplaced_file, inconsistent, move_files, "
+            "redistribute_folder, delete_folder).\n"
+            "Каждый файл имеет tags — используй их. "
+            "Первый сегмент пути — из whitelist. PascalCase, без пробелов, ≤5 уровней. "
             "Имена файлов не меняй. Код (.c/.cpp/.py) — Technology/Programming/...\n"
             "Верни только JSON."
         )
@@ -1170,13 +1396,23 @@ def refine_tree_by_prompt(directory: str,
 
     payload = {
         "files": before_map,
+        "tags": tegs,
         "instruction": instruction,
     }
     if folder_context:
         payload["folder_context"] = folder_context
+    if orphan_folders:
+        payload["orphan_folders"] = orphan_folders
 
     print(f"[refine] instruction: {instruction[:120]!r}", flush=True)
     print(f"[refine] files: {len(before_map)}", flush=True)
+    print(f"[refine] tags:  {sum(len(v) for v in tegs.values())} шт. "
+          f"({sum(1 for v in tegs.values() if v)} файлов с тегами)", flush=True)
+    print(f"[refine] orphan_folders: {len(orphan_folders)}", flush=True)
+    for _of in orphan_folders[:10]:
+        print(f"  · {_of}", flush=True)
+    if len(orphan_folders) > 10:
+        print(f"  … и ещё {len(orphan_folders) - 10}", flush=True)
     print(f"[refine] folder_context: {folder_context!r}", flush=True)
 
     client = Client(timeout=CLIENT_TIMEOUT)
@@ -1204,7 +1440,8 @@ def refine_tree_by_prompt(directory: str,
         return {"ok": False, "error": f"LLM error: {e}",
                 "before": list(before_map.values()),
                 "after": list(before_map.values()),
-                "changes": [], "applied": [], "skipped": []}
+                "changes": [], "applied": [], "skipped": [],
+                "folders_to_delete": []}
 
     try:
         parsed = json.loads(content)
@@ -1213,40 +1450,109 @@ def refine_tree_by_prompt(directory: str,
                 "error": f"JSON decode: {e}\n{content[:300]}",
                 "before": list(before_map.values()),
                 "after": list(before_map.values()),
-                "changes": [], "applied": [], "skipped": []}
+                "changes": [], "applied": [], "skipped": [],
+                "folders_to_delete": []}
 
     if not isinstance(parsed, dict):
         return {"ok": False,
                 "error": f"not object: {type(parsed).__name__}",
                 "before": list(before_map.values()),
                 "after": list(before_map.values()),
-                "changes": [], "applied": [], "skipped": []}
+                "changes": [], "applied": [], "skipped": [],
+                "folders_to_delete": []}
 
     issues = parsed.get("issues", []) or []
     if not isinstance(issues, list):
         issues = []
 
     if not issues:
+        note = parsed.get("note", "") or ""
+        print(f"[refine] LLM вернул пустой issues. note={note!r}", flush=True)
         return {"ok": True, "before": list(before_map.values()),
                 "after": list(before_map.values()),
                 "changes": [], "applied": [], "skipped": [],
-                "error": None, "note": parsed.get("note", "")}
+                "error": None, "note": note, "folders_to_delete": []}
 
     allowed = {"merge", "rename_folder", "too_specific",
-               "misplaced_file", "inconsistent", "move_files"}
+               "misplaced_file", "inconsistent", "move_files",
+               "redistribute_folder", "delete_folder", "remove_folder"}
     clean = [i for i in issues
              if isinstance(i, dict) and i.get("type") in allowed]
+    rejected = [i for i in issues
+                if isinstance(i, dict) and i.get("type") not in allowed]
 
-    print(f"[refine] raw issues: {len(issues)}, allowed: {len(clean)}",
-          flush=True)
+    print(f"[refine] LLM предложил {len(clean)} операций "
+          f"(отброшено {len(rejected)}):", flush=True)
+    for iss in clean:
+        t = iss.get("type")
+        if t == "redistribute_folder":
+            print(f"  · redistribute_folder {iss.get('folder')!r}", flush=True)
+        elif t in ("merge", "rename_folder"):
+            print(f"  · {t} {iss.get('from')!r} → {iss.get('to')!r}",
+                  flush=True)
+        elif t == "move_files":
+            n = len(iss.get("files") or [])
+            print(f"  · move_files ({n}) → {iss.get('to')!r}", flush=True)
+        elif t == "misplaced_file":
+            print(f"  · misplaced_file {iss.get('file')!r} → "
+                  f"{iss.get('suggest')!r}", flush=True)
+        elif t == "inconsistent":
+            print(f"  · inconsistent → {iss.get('suggest')!r}", flush=True)
+        elif t == "too_specific":
+            print(f"  · too_specific → {iss.get('suggest')!r}", flush=True)
+        elif t in ("delete_folder", "remove_folder"):
+            print(f"  · delete_folder {iss.get('folder')!r}", flush=True)
+        else:
+            print(f"  · {t}", flush=True)
+    for r in rejected[:10]:
+        print(f"  ✗ отброшен тип: {r.get('type')!r}", flush=True)
 
-    # Для refine пользователь сам решает, что и куда переносить.
-    # Формат (whitelist, код→Programming, глубина) — всё ещё проверяется
-    # внутри _apply_tree_fixes. Tag-проверки отключаются пустыми тегами,
-    # а смена top-level разрешается через allow_cross_top=True.
+    redist_issues = [i for i in clean
+                     if i.get("type") == "redistribute_folder"]
+    other_issues  = [i for i in clean
+                     if i.get("type") != "redistribute_folder"]
+
+    extra_ops, redist_applied, redist_skipped = [], [], []
+    if redist_issues:
+        extra_ops, redist_applied, redist_skipped = _redistribute_ops(
+            redist_issues, before_map, tegs, client)
+        if redist_applied:
+            print(f"[refine] redistribute подготовлено: "
+                  f"{len(redist_applied)} блоков", flush=True)
+        if redist_skipped:
+            print(f"[refine] redistribute пропущено: "
+                  f"{len(redist_skipped)}", flush=True)
+            for s in redist_skipped:
+                print(f"  · {s.get('why')}", flush=True)
+
+    all_ops = extra_ops + other_issues
+
     tegs_for_validation = {fname: [] for fname in before_map.keys()}
-    fixed_map, applied, skipped = _apply_tree_fixes(
-        before_map, clean, tegs_for_validation, allow_cross_top=True)
+    fixed_map, applied, skipped, folders_to_delete = _apply_tree_fixes(
+        before_map, all_ops, tegs_for_validation,
+        allow_cross_top=True, skip_refine_programming=True,
+        extra_folders=disk_folders)
+
+    if folder_context:
+        for _fn, _p in list(fixed_map.items()):
+            _parts = _p.split("/")
+            if (len(_parts) >= 2
+                    and _parts[0].lower() == folder_context.lower()
+                    and _parts[1] in WHITELIST_ROOTS):
+                fixed_map[_fn] = "/".join(_parts[1:])
+
+    applied_all = redist_applied + applied
+    skipped_all = redist_skipped + skipped
+
+    if applied_all:
+        print(f"[refine] ПРИМЕНЕНО: {len(applied_all)}", flush=True)
+        for a in applied_all:
+            print(f"  ✓ {a}", flush=True)
+    if skipped_all:
+        print(f"[refine] ПРОПУЩЕНО: {len(skipped_all)}", flush=True)
+        for s in skipped_all[:20]:
+            why = s.get("why") if isinstance(s, dict) else str(s)
+            print(f"  · {why}", flush=True)
 
     changes = []
     for fname, old_path in before_map.items():
@@ -1255,15 +1561,13 @@ def refine_tree_by_prompt(directory: str,
             changes.append({"file": fname, "from": old_path, "to": new_path})
 
     note = parsed.get("note", "") or ""
-    if clean and not applied:
+    if all_ops and not applied_all and not folders_to_delete:
         note = (note + " | " if note else "") + (
-            f"Ни одна из {len(clean)} операций не применилась — "
-            "см. skipped.")
-    elif skipped and applied:
+            f"Ни одна из {len(all_ops)} операций не применилась — см. skipped.")
+    elif skipped_all and (applied_all or folders_to_delete):
         note = (note + " | " if note else "") + (
-            f"Применено {len(applied)} операций, пропущено {len(skipped)}.")
+            f"Применено {len(applied_all)}, пропущено {len(skipped_all)}.")
 
-    # Backup старого new_paths.json → new_paths.before_refine.json
     if changes:
         try:
             np = base / "new_paths.json"
@@ -1277,12 +1581,33 @@ def refine_tree_by_prompt(directory: str,
         except Exception as e:
             print(f"[refine] warn save: {e}", flush=True)
 
+    if folders_to_delete:
+        try:
+            ftd_path = base / "folders_to_delete.json"
+            existing_ftd = []
+            if ftd_path.exists():
+                try:
+                    data = json.loads(ftd_path.read_text(encoding="utf-8"))
+                    if isinstance(data, list):
+                        existing_ftd = [x for x in data if isinstance(x, str)]
+                except Exception:
+                    existing_ftd = []
+            combined = sorted(set(existing_ftd + folders_to_delete))
+            ftd_path.write_text(
+                json.dumps(combined, ensure_ascii=False, indent=2),
+                encoding="utf-8")
+            print(f"[refine] folders_to_delete.json updated: "
+                  f"{len(combined)} шт.", flush=True)
+        except Exception as e:
+            print(f"[refine] warn save folders_to_delete: {e}", flush=True)
+
     return {"ok": True,
             "before": list(before_map.values()),
             "after": list(fixed_map.values()),
             "changes": changes,
-            "applied": applied,
-            "skipped": skipped,
+            "applied": applied_all,
+            "skipped": skipped_all,
+            "folders_to_delete": folders_to_delete,
             "error": None,
             "note": note}
 

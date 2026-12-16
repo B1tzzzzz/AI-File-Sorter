@@ -1,6 +1,6 @@
 === AI File Sorter installer ===
-Start: 15.12.2026 15:07:05,49
+Start: 16.12.2026 16:54:46,78
 ROOT=C:\Users\MSI\Documents\GitHub\AI-File-Sorter
 Python 3.12 is already installed
-Resolved 89 packages in 1ms
-Checked 86 packages in 3ms
+Resolved 89 packages in 11ms
+Checked 86 packages in 175ms
